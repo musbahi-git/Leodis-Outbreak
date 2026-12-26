@@ -7,6 +7,8 @@ Captured runners become hunters.
 - Long-term capacity target: 250 simultaneous players.
 - First playable target: 10–20 players in one bounded area.
 - Priority: a finished, demonstrable small version before a large platform.
+- Push notifications sent to the Hunted, 'A zombie is near by!'
+- Prize winners, best zombie and last survivor.
 
 ## Status
 
