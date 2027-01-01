@@ -172,6 +172,8 @@
   #game-timer { font-variant-numeric: tabular-nums; font-size: 26px; font-weight: 700; }
   #game-timer.urgent { color: var(--hunter); }
   #game-role { margin: 0; color: var(--muted); }
+  #game-connection { margin: 2px 0 0; font-size: 14px; color: var(--runner); }
+  #game-connection.offline { color: var(--hunter); }
   .alert {
     margin: 8px 0 0;
     padding: 10px 12px;
@@ -373,6 +375,7 @@
       <span id="game-timer">0:00</span>
     </div>
     <p id="game-role">You are a runner</p>
+    <p id="game-connection" class="hidden" role="status" aria-live="polite"></p>
     <div class="alert hidden" id="game-alert" role="status" aria-live="assertive">
       <strong>A zombie is nearby!</strong>
       <span id="game-alert-detail"></span>

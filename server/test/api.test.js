@@ -24,6 +24,22 @@ after(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
+// The tick applies close-contact captures. A test that posts positions inside the
+// capture radius and then tags would race it: the tick can convert the runner
+// first, and the tag then correctly reports that the target is no longer a runner.
+// Pausing the tick keeps the HTTP tag path deterministic; the capture rules
+// themselves are covered directly in session.test.js.
+function pauseTicks() {
+  clearInterval(tickTimer);
+  tickTimer = null;
+}
+
+function resumeTicks() {
+  if (!tickTimer) {
+    tickTimer = setInterval(() => store.tickAll(Date.now()), 100);
+  }
+}
+
 async function api(path, { method = "GET", body, token } = {}) {
   const headers = {};
   if (body !== undefined) {
@@ -204,7 +220,9 @@ test("position updates and captures work over HTTP", async () => {
   assert.equal(capturedView.role, "hunter");
 });
 
-test("a tag by a hunter captures a runner in range", async () => {
+test("a tag by a hunter captures a runner in range", async (t) => {
+  pauseTicks();
+  t.after(resumeTicks);
   const created = await createSession({ startingHunterCount: 1, durationSeconds: 600 });
   const players = [];
   for (const name of ["Ahmad", "Sara"]) {

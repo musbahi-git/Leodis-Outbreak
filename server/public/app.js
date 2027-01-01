@@ -18,6 +18,7 @@ import {
   mergeEventLog,
   inviteUrl,
   invitedCode,
+  connectionStatus,
 } from "./core.js";
 import { ADMIN_AREA_PRESETS, findAreaPreset } from "./leeds.js";
 import { createLeedsMap, compassPoint } from "./leeds-map.js";
@@ -48,6 +49,7 @@ const els = {
   gamePhase: $("game-phase"),
   gameTimer: $("game-timer"),
   gameRole: $("game-role"),
+  gameConnection: $("game-connection"),
   gameAlert: $("game-alert"),
   gameAlertDetail: $("game-alert-detail"),
   alertEnable: $("alert-enable"),
@@ -96,6 +98,7 @@ const state = {
   events: [],
   polling: false,
   pollTicket: 0,
+  syncFailures: 0,
   area: null,
   fix: null,
   gpsNote: "",
@@ -317,9 +320,22 @@ function resumeLocation() {
 
 // ------------------------------------------------------------------ polling
 
+function renderConnection() {
+  if (!els.gameConnection) return;
+  const text = connectionStatus(state.syncFailures);
+  // Only touch the text when it changes, so a live region does not announce the same line again.
+  if (els.gameConnection.textContent !== text) {
+    els.gameConnection.textContent = text;
+  }
+  els.gameConnection.classList.toggle("hidden", !text);
+  els.gameConnection.classList.toggle("offline", state.syncFailures >= 3);
+}
+
 function stopPolling() {
   state.polling = false;
   state.pollTicket += 1;
+  state.syncFailures = 0;
+  renderConnection();
   stopLocation();
 }
 
@@ -348,12 +364,19 @@ async function pollLoop(ticket) {
           setStatus("Session ended");
           return;
         }
+        state.syncFailures += 1;
+        renderConnection();
         setNote(els.homeNote, error.message);
         await sleep(2000);
         continue;
       }
 
       if (ticket !== state.pollTicket) return;
+
+      if (state.syncFailures !== 0) {
+        state.syncFailures = 0;
+        renderConnection();
+      }
 
       const snapshot = payload && payload.snapshot;
       if (snapshot) {

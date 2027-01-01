@@ -45,6 +45,17 @@ export function phaseLabel(phase) {
   return "Lobby";
 }
 
+/**
+ * The line beside the clock while syncs are failing. One failure is enough to say
+ * so; by the third the player should assume the phone has lost its connection.
+ */
+export function connectionStatus(failures) {
+  const count = Math.max(0, Math.floor(Number(failures) || 0));
+  if (count <= 0) return "";
+  if (count < 3) return "Reconnecting...";
+  return "Connection lost. Retrying...";
+}
+
 export function outcomeLabel(outcome) {
   if (outcome === "runnersSurvived") return "Runners survived";
   if (outcome === "allRunnersCaptured") return "Hunters win";

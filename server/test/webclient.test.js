@@ -17,6 +17,7 @@ import {
   alertText,
   isNewAlert,
   awardLines,
+  connectionStatus,
   describePosition,
   formatClock,
   invitedCode,
@@ -118,6 +119,16 @@ test("labels cover every state the client can display", () => {
   assert.equal(outcomeLabel("allRunnersCaptured"), "Hunters win");
   assert.equal(outcomeLabel("aborted"), "Session ended");
   assert.equal(outcomeLabel("undecided"), "In progress");
+});
+
+test("a lost connection is visible instead of silently retrying", () => {
+  assert.equal(connectionStatus(0), "");
+  assert.equal(connectionStatus(-1), "");
+  assert.equal(connectionStatus(undefined), "");
+  assert.equal(connectionStatus(1), "Reconnecting...");
+  assert.equal(connectionStatus(2.7), "Reconnecting...");
+  assert.equal(connectionStatus(3), "Connection lost. Retrying...");
+  assert.equal(connectionStatus(99), "Connection lost. Retrying...");
 });
 
 test("position captions distinguish live, revealed and hidden", () => {
@@ -291,6 +302,7 @@ test("the browser client is served at /play", async () => {
   assert.match(response.text, /id="lobby-share"/, "a host must be able to share an invite");
   assert.match(response.text, /<summary>How to play<\/summary>/, "a new player needs the rules");
   assert.match(response.text, /id="location-status"/, "the phone must show a visible GPS status");
+  assert.match(response.text, /id="game-connection"/, "a dropped connection must be visible in the HUD");
   assert.match(response.text, /class="map-attrib"/, "the map must carry visible data credits");
   assert.match(response.text, /https:\/\/www\.openstreetmap\.org\/copyright/);
   assert.match(response.text, /https:\/\/openfreemap\.org\//);

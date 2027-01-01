@@ -13,7 +13,7 @@ exists.
 
 ```bash
 cd server
-node --test test/        # 123 tests
+node --test test/        # 124 tests
 node src/index.js        # listens on http://localhost:8080
 ```
 
@@ -68,6 +68,10 @@ start stays disabled until two players have joined, so a browser hunt is a real 
 The explicit **Playtest here** flow is the one-player exception: it creates a real server session
 with `practice: true` at the current position, so GPS and the full sync loop can be tested on one
 phone without inventing a second player.
+
+If a sync fails mid-hunt the HUD says `Reconnecting...` and, after three consecutive failures,
+`Connection lost. Retrying...`; the next successful sync clears it. Polling continues every two
+seconds throughout, so recovery needs no reload.
 
 `public/core.js` duplicates the small equirectangular projection in `src/geo.js` because the
 browser cannot import server modules. `test/webclient.test.js` asserts the two produce identical
@@ -391,7 +395,7 @@ cd server
 node --test test/
 ```
 
-123 tests, no dependencies to install first:
+124 tests, no dependencies to install first:
 
 | File | Covers |
 | --- | --- |
