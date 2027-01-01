@@ -4,7 +4,7 @@ This is the shortest route from an iPhone to a real game, using the live server 
 browser client. It needs no Apple account, no Xcode, no signing certificate and no App Store
 review.
 
-There are three possible routes. They solve different problems.
+There are four possible routes. They solve different problems.
 
 | Route | Cost | What you need | Best for |
 | --- | --- | --- | --- |
@@ -68,8 +68,8 @@ seconds, can also help the phone obtain a fresh fix.
 - The normal Woodhouse Moor area has a 280 m radius. A tester standing outside it receives
   boundary warnings and can eventually be eliminated. That is the game rule working, not a
   broken location. Use **Playtest here** to centre a real practice game on the current position.
-- Start in a normal Safari tab. If that works, you can optionally use **Share > Add to Home
-  Screen** for a more app-like launcher. Testing the Safari tab first keeps the variables down.
+- Start in a normal Safari tab. If that works, install the Home Screen app described below for a
+  more app-like launcher. Testing the Safari tab first keeps the variables down.
 
 ### Troubleshooting
 
