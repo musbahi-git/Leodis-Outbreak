@@ -67,10 +67,98 @@ Do not put test VAPID private keys, admin codes or bearer tokens in Git, shell h
 
 ### Redis requirements
 
-- Gate A: a real Redis-compatible server is enough. Record the exact server and version.
-- Gate B: start the same server with AOF enabled and `appendfsync everysec`. The test must be able to stop and restart it without deleting its data.
+- Gate A: use the pinned Valkey image below. A different real Redis-compatible server can provide a compatibility run, but it does not replace the pinned gate.
+- Gate B: use the same pinned image with AOF enabled and `appendfsync everysec`. The test must be able to stop and restart it without deleting its data.
 - Run at least one compatibility pass against the same major family used by Render, currently Valkey 8. A local Redis 7 pass is useful but does not by itself prove production compatibility.
 - Never point this plan at a production Redis, a shared development Redis or a database containing other keys. Cleanup must use the run prefix, never `FLUSHALL`.
+
+### Pinned test dependency
+
+The primary shared-store gate uses one exact Redis-compatible image. Do not use `latest`, `8-alpine` or another floating tag.
+
+| Component | Pin | Notes |
+| --- | --- | --- |
+| Redis-compatible server | `valkey/valkey:8.0.14-alpine3.25` | Valkey 8.0.14 on Alpine 3.25; matches the Render Valkey 8 family |
+
+Rules:
+
+- Record the image tag and the runtime version in every test summary.
+- The harness must fail if the runtime version is not `8.0.14`. A `valkey-server --version` check or the `INFO server` version field is acceptable.
+- If the pinned tag is unavailable, stop and update the pin deliberately. Do not silently fall back to a floating tag.
+- If production moves to a different Valkey patch or minor version, record the difference and rerun the compatibility pass before treating this gate as current.
+- A local Redis 7 run is a compatibility check, not the primary CI gate.
+
+### CI service container
+
+The target GitHub Actions job runs the functional two-instance gate against the pinned image as a service container. This is the shape to add when `server/tools/two-instance-check.js` exists; it is not yet a committed workflow.
+
+```yaml
+# Target shape for .github/workflows/shared-store-tests.yml.
+# Do not add this job until the two-instance harness exists.
+name: Shared-store tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "server/**"
+      - ".github/workflows/shared-store-tests.yml"
+  pull_request:
+    paths:
+      - "server/**"
+      - ".github/workflows/shared-store-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  two-instance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server
+    services:
+      redis:
+        image: valkey/valkey:8.0.14-alpine3.25
+        ports:
+          - 6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify the pinned Redis service
+        run: |
+          docker exec "${{ job.services.redis.id }}" valkey-cli ping
+          docker exec "${{ job.services.redis.id }}" valkey-server --version | grep -F "v=8.0.14"
+      - name: Run the two-instance gate
+        env:
+          SESSION_STORE: redis
+          REDIS_URL: "redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/0"
+          REDIS_KEY_PREFIX: "leodis:test:${{ github.run_id }}:${{ github.run_attempt }}:"
+          VAPID_PUBLIC_KEY: ${{ secrets.LEODIS_TEST_VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.LEODIS_TEST_VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: "mailto:test@example.invalid"
+          ADMIN_CODE: ${{ secrets.LEODIS_TEST_ADMIN_CODE }}
+          TICK_INTERVAL_MS: "500"
+        run: node tools/two-instance-check.js
+```
+
+Notes:
+
+- The service container publishes port 6379 to a random host port. The workflow reads the mapped port from `job.services.redis.ports[6379]`, so it does not collide with a runner service or a parallel job.
+- The health check runs `valkey-cli` inside the service container. The version check uses the container ID exposed by `job.services.redis.id` and fails the job if `valkey-server --version` does not contain `v=8.0.14`; do not assume `valkey-cli` is installed on the runner.
+- Test-only VAPID keys and the admin code come from repository secrets. Never commit them or print them in the workflow.
+- The job runs from `server`, matching the harness path `server/tools/two-instance-check.js`. Keep that working directory if the harness assumes the server package root.
+- This job covers Gate A, which does not need persistence. Gate B must not reuse a default service container for MP-12: the Redis restart case needs AOF with `appendfsync everysec` and a data directory that survives the restart. Use a separately started disposable container with those flags, or a dedicated failure job with the same pinned image.
+- A service container that merely starts successfully is not a test pass. The harness must run the required cases and produce the evidence summary.
 
 ### Test harness
 
@@ -83,7 +171,7 @@ The harness should live at `server/tools/two-instance-check.js` or an equivalent
 - Not retry a mutation automatically. A retry would hide a lost update. Only a case that explicitly tests client retry may retry.
 - Use a barrier for concurrency cases so requests start together rather than in a loop.
 - Record method, normalised path, instance, status and latency, but never record bearer tokens, player positions, push subscription bodies, VAPID private keys or the Redis URL.
-- Write a machine-readable summary with the run ID, commit SHA, Node version, Redis version, instance IDs, case results and failure details.
+- Write a machine-readable summary with the run ID, commit SHA, Node version, pinned Redis image tag and runtime version, instance IDs, case results and failure details.
 - Clean up in a `finally` block: stop both servers, delete only keys under the run prefix using `SCAN` and `UNLINK`, then stop the disposable Redis. Preserve logs and the summary on failure.
 
 ### Test data and timing
@@ -347,7 +435,7 @@ A Gate A or B run passes only when:
 - No case was retried to hide a failure. Explicit client retries in MP-11 are allowed and recorded.
 - No unexpected 404, 401, 500 or stale 200 response occurred.
 - The event counts and sequence checks are identical across both instances.
-- The test summary includes the commit SHA, run ID, Node version, Redis server and version, persistence mode, instance IDs, case durations and wake/recovery latencies.
+- The test summary includes the commit SHA, run ID, Node version, pinned Redis image tag, Redis server and runtime version, persistence mode, instance IDs, case durations and wake/recovery latencies.
 - The captured logs contain no bearer tokens, player tokens, VAPID private key, admin code, Redis URL, precise positions or push subscription endpoints.
 - The cleanup completed; if it did not, the run is marked failed even if the assertions passed.
 
