@@ -1,0 +1,113 @@
+version: 2.1
+
+# Compiles the Unity-generated Xcode project into an unsigned .ipa on an Apple
+# silicon macOS executor, so the result can be re-signed with a free Apple ID
+# and sideloaded onto a device.
+#
+# The Xcode project is a build artifact of the Unity editor export and is far
+# too large to keep on main, so the compressed copy lives on this build branch
+# only. Runs on m4pro.medium, which the CircleCI free plan covers.
+
+jobs:
+  build-unsigned-ipa:
+    macos:
+      xcode: 26.6.0
+    resource_class: m4pro.medium
+    steps:
+      - checkout
+
+      - run:
+          name: Show toolchain
+          command: |
+            sw_vers
+            uname -m
+            xcodebuild -version
+            xcode-select -p
+
+      - run:
+          name: Reassemble and verify compressed Xcode project
+          command: |
+            cd ~/project
+            ls -l ci/ios-project/
+            cat ci/ios-project/leodis-ios-xcode.zip.part* > /tmp/leodis-ios-xcode.zip
+            ls -l /tmp/leodis-ios-xcode.zip
+            echo "4ee04b929f71aa7ed36379fd71c97c0e74602a6169013debc79b2b2205e44620  /tmp/leodis-ios-xcode.zip" | shasum -a 256 -c -
+
+      - run:
+          name: Extract Xcode project
+          command: |
+            mkdir -p /tmp/proj
+            unzip -q /tmp/leodis-ios-xcode.zip -d /tmp/proj
+            ls -la /tmp/proj
+            test -d /tmp/proj/iOS/Unity-iPhone.xcodeproj
+            du -sh /tmp/proj/iOS
+
+      - run:
+          name: Restore executable bits
+          command: |
+            cd /tmp/proj/iOS
+            # zip does not carry the POSIX executable bit, so restore every
+            # script and tool binary that the Xcode build phases invoke.
+            find . -name "*.sh" -type f -exec chmod +x {} \;
+            for f in usymtool usymtoolarm64; do
+              if [ -f "$f" ]; then chmod +x "$f"; fi
+            done
+            chmod +x Il2CppOutputProject/IL2CPP/build/deploy_*/il2cpp || true
+            chmod +x Il2CppOutputProject/IL2CPP/build/deploy_*/il2cpp-compile || true
+            chmod +x Il2CppOutputProject/IL2CPP/build/deploy_*/bee_backend/*/bee_backend || true
+            ls -l process_symbols.sh MapFileParser.sh 2>/dev/null || true
+            ls -l Il2CppOutputProject/IL2CPP/build/deploy_arm64/il2cpp
+            file Il2CppOutputProject/IL2CPP/build/deploy_arm64/il2cpp || true
+
+      - run:
+          name: Build with xcodebuild
+          no_output_timeout: 45m
+          command: |
+            cd /tmp/proj/iOS
+            xcodebuild \
+              -project Unity-iPhone.xcodeproj \
+              -scheme Unity-iPhone \
+              -configuration Release \
+              -sdk iphoneos \
+              -destination 'generic/platform=iOS' \
+              -derivedDataPath /tmp/dd \
+              COMPILER_INDEX_STORE_ENABLE=NO \
+              ENABLE_USER_SCRIPT_SANDBOXING=NO \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              DEVELOPMENT_TEAM="" \
+              build 2>&1 | tee /tmp/xcodebuild.log
+            echo "--- products ---"
+            find /tmp/dd/Build/Products -maxdepth 2 -name "*.app" -print
+
+      - run:
+          name: Package unsigned IPA
+          command: |
+            APP=$(find /tmp/dd/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+            if [ -z "$APP" ]; then
+              echo "No .app bundle produced"
+              exit 1
+            fi
+            echo "Packaging: $APP"
+            rm -rf /tmp/ipa
+            mkdir -p /tmp/ipa/Payload
+            cp -R "$APP" /tmp/ipa/Payload/
+            cd /tmp/ipa
+            zip -qry /tmp/LeodisOutbreak-unsigned.ipa Payload
+            ls -l /tmp/LeodisOutbreak-unsigned.ipa
+            shasum -a 256 /tmp/LeodisOutbreak-unsigned.ipa
+
+      - store_artifacts:
+          path: /tmp/LeodisOutbreak-unsigned.ipa
+          destination: LeodisOutbreak-unsigned.ipa
+
+      - store_artifacts:
+          path: /tmp/xcodebuild.log
+          destination: xcodebuild.log
+          when: always
+
+workflows:
+  ios-unsigned-build:
+    jobs:
+      - build-unsigned-ipa
