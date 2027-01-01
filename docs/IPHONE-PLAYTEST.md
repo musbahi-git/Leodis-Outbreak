@@ -9,12 +9,14 @@ There are three possible routes. They solve different problems.
 | Route | Cost | What you need | Best for |
 | --- | --- | --- | --- |
 | Safari browser client | Free | The public HTTPS URL and an internet connection | Testing GPS, joining, hosting, the live map and a solo game today |
+| Home Screen web app | Free | Safari and the public HTTPS URL | An app icon and full-screen play without Apple signing; it is still a web app, not a native binary |
 | Xcode Personal Team | Free | A Mac, Xcode and a cable | Testing a native Unity build on your own iPhone; the install expires after 7 days |
 | TestFlight | Paid Apple Developer Program membership, 99 USD per year | A signed native build and App Store Connect | Sending a native build to other testers or keeping it installed longer |
 
-For the current goal, use Safari. The browser client talks to the same authoritative server and
-uses the same HTTP contract as the Unity client, so it tests the real game loop rather than a
-mock.
+For the current goal, use Safari first. The browser client talks to the same authoritative server
+and uses the same HTTP contract as the Unity client, so it tests the real game loop rather than a
+mock. Once location works there, the Home Screen app is the closest app-like install available
+without an Apple account or a signed native build.
 
 ## Safari route: no install
 
@@ -80,10 +82,45 @@ seconds, can also help the phone obtain a fresh fix.
 | Location is ready but a normal game eliminates you | You are outside the selected play area. Use **Playtest here**, or have the organiser choose an area containing you. |
 | The page loads but the map does not | Check the internet connection and reload. Map tiles are fetched separately from the game server. |
 
+## Home Screen app
+
+The game now ships a web app manifest, a full-screen display mode and a proper icon set. Safari
+can install it to the Home Screen with no Apple account, signing certificate, Xcode or payment.
+It is still the browser client inside a standalone window, not a native IPA and not the Unity
+client.
+
+1. Open <https://leodis-outbreak.onrender.com/play> in **Safari**.
+2. Tap **Check location**, allow location, and confirm a real fix appears. Doing this before
+   installing keeps the first location test in the most reliable place.
+3. Tap the **Share** button, scroll down and tap **Add to Home Screen**. Apple documents this
+   flow in [Turn a website into an app in Safari on iPhone](https://support.apple.com/en-gb/guide/iphone/iphea86e5236/ios).
+4. Keep **Open as Web App** turned on, then tap **Add**.
+5. Open the new **Leodis** icon from the Home Screen and tap **Check location** again.
+
+The icon is served from the game server and the app starts at `/play`. The install does not make
+the game playable offline: sessions, positions and the map still come from the live server.
+
+### Installed-app location on iOS 26
+
+Installed Home Screen web apps can behave differently from a Safari tab. Apple's developer forums
+contain a current report of an installed web app returning `PERMISSION_DENIED` on iOS 26 while
+Safari on the same phone works, with the permission prompt sometimes returning after it was
+already allowed ([Apple Developer Forums](https://developer.apple.com/forums/thread/804381)).
+That is a platform bug report, not a behaviour this repository has reproduced on a physical
+iPhone.
+
+If the installed app cannot get a fix but Safari can:
+
+1. Confirm **Settings > Privacy & Security > Location Services** is on and Safari is allowed to
+   use location.
+2. Close the Home Screen app, reopen it and tap **Check location** once more.
+3. Use the Safari tab for the playtest and report the installed-app failure. The game deliberately
+   has no fallback that invents a position.
+
 ## Native app routes
 
-These are only needed when testing the Unity app itself. The browser client does not replace a
-native-build test.
+These are only needed when testing the Unity app itself. The browser client and the Home Screen
+app do not replace a native-build test.
 
 ### Free: Xcode Personal Team
 
@@ -113,10 +150,11 @@ which is a decision for the institution rather than an individual student
 
 ## Recommendation
 
-Use the Safari route now. It is the only route that gives an iPhone playtest today with no Apple
-account, signing, Mac or payment. Use the Xcode Personal Team later if the native Unity app needs
-device verification, and consider TestFlight only when there is a signed build worth distributing
-to other testers.
+Use the Safari route first because it is the most reliable place to diagnose location. Then add
+the same page to the Home Screen for an app icon and full-screen play. Both routes are free and
+need no Apple account, signing, Mac or payment. Use the Xcode Personal Team later if the native
+Unity app needs device verification, and consider TestFlight only when there is a signed build
+worth distributing to other testers.
 
 ## Honest limits
 
@@ -125,5 +163,9 @@ to other testers.
   timeout. That signal came from browser automation, not a physical GPS receiver.
 - It has not been run on a physical iPhone from this environment. The iPhone-specific settings
   above are documented from Apple's guidance, not a claim that the device path was observed here.
-- No native iOS build or TestFlight build exists in this repository. The native routes describe
-  how to test one once a signed build is produced.
+- The manifest, icon files and iPhone metadata are served by the real server and covered by the
+  test suite. The Add to Home Screen flow and installed-app location have not been observed on a
+  physical iPhone.
+- The Home Screen app is a web app, not a native binary. No native iOS build or TestFlight build
+  exists in this repository. The native routes describe how to test one once a signed build is
+  produced.

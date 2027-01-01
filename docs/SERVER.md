@@ -13,7 +13,7 @@ exists.
 
 ```bash
 cd server
-node --test test/        # 84 tests
+node --test test/        # 85 tests
 node src/index.js        # listens on http://localhost:8080
 ```
 
@@ -44,6 +44,8 @@ HTTPS tunnel. A deployed server is HTTPS and needs neither.
 | Path | File | Purpose |
 | --- | --- | --- |
 | `/play` | `public/index.html` | Name entry, lobby, game screen with map, admin panel and event log |
+| `/play/manifest.webmanifest` | `public/manifest.webmanifest` | Installable Home Screen app metadata, colours, scope and icons |
+| `/play/icons/icon-192.png`, `/play/icons/icon-512.png`, `/play/icons/icon-maskable-512.png`, `/play/icons/apple-touch-icon.png` | `public/icons/` | Home Screen, maskable and Apple touch icons |
 | `/play/app.js` | `public/app.js` | DOM, location integration, long-poll loop, map lifecycle, admin controls |
 | `/play/location.js` | `public/location.js` | Real GPS first fix, watch recovery and iPhone-safe location diagnostics |
 | `/play/core.js` | `public/core.js` | Pure helpers (clock, projection, labels, event log) |
@@ -329,7 +331,7 @@ cd server
 node --test test/
 ```
 
-84 tests, no dependencies to install first:
+85 tests, no dependencies to install first:
 
 | File | Covers |
 | --- | --- |
@@ -337,7 +339,7 @@ node --test test/
 | `test/session.test.js` | Roles, timers, reveals, captures, boundaries, persistence, the null-free snapshot |
 | `test/api.test.js` | Every route, bearer auth, error envelopes, the status page not leaking codes |
 | `test/admin.test.js` | Passcode checking, token expiry, request throttling, admin game creation and settings |
-| `test/webclient.test.js` | Client helpers, projection parity with `src/geo.js`, static file serving, real map data, the solo playtest request and the exact request sequence the browser makes |
+| `test/webclient.test.js` | Client helpers, projection parity with `src/geo.js`, static file serving, the installable app manifest and icon bytes, real map data, the solo playtest request and the exact request sequence the browser makes |
 | `test/location.test.js` | First-fix ordering, permission refusal, watch timeout recovery, resume refresh, cleanup and the browser timer regression |
 
 `.github/workflows/server-tests.yml` runs the suite on Node 20 and 22 for every push and pull

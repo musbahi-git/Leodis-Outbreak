@@ -248,6 +248,51 @@ test("the browser client is served at /play", async () => {
   assert.match(response.text, /https:\/\/www\.openstreetmap\.org\/copyright/);
   assert.match(response.text, /https:\/\/openfreemap\.org\//);
   assert.match(response.text, /https:\/\/open-meteo\.com\/en\/docs\/elevation-api/);
+  assert.match(response.text, /rel="manifest" href="\/play\/manifest\.webmanifest"/);
+  assert.match(response.text, /rel="apple-touch-icon" sizes="180x180" href="\/play\/icons\/apple-touch-icon\.png"/);
+  assert.match(response.text, /name="apple-mobile-web-app-title" content="Leodis"/);
+});
+
+test("the installable app manifest describes the real game", async () => {
+  const response = await api("/play/manifest.webmanifest");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /application\/manifest\+json/);
+  assert.equal(response.headers.get("cache-control"), "no-cache");
+
+  const manifest = JSON.parse(response.text);
+  assert.equal(manifest.id, "/play");
+  assert.equal(manifest.name, "Leodis: Outbreak");
+  assert.equal(manifest.short_name, "Leodis");
+  assert.equal(manifest.start_url, "/play");
+  assert.equal(manifest.scope, "/play");
+  assert.equal(manifest.display, "standalone");
+  assert.equal(manifest.theme_color, "#0B1320");
+  assert.equal(manifest.background_color, "#0B1320");
+  assert.match(manifest.description, /Leeds/);
+
+  const icons = new Map(manifest.icons.map((icon) => [icon.src, icon]));
+  assert.equal(icons.get("/play/icons/icon-192.png").sizes, "192x192");
+  assert.equal(icons.get("/play/icons/icon-512.png").sizes, "512x512");
+  assert.equal(icons.get("/play/icons/icon-512.png").purpose, "any");
+  assert.equal(icons.get("/play/icons/icon-maskable-512.png").purpose, "maskable");
+
+  // Serve the real PNG bytes, not just an allow-list entry that returns a 404.
+  for (const path of [
+    "/play/icons/icon-192.png",
+    "/play/icons/icon-512.png",
+    "/play/icons/icon-maskable-512.png",
+    "/play/icons/apple-touch-icon.png",
+  ]) {
+    const icon = await fetch(baseUrl + path);
+    assert.equal(icon.status, 200, `${path} must be served`);
+    assert.match(icon.headers.get("content-type"), /image\/png/);
+    const bytes = new Uint8Array(await icon.arrayBuffer());
+    assert.deepEqual(
+      [...bytes.slice(0, 8)],
+      [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+      `${path} must be a PNG`
+    );
+  }
 });
 
 test("the client scripts are served as javascript", async () => {

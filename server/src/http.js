@@ -23,6 +23,11 @@ const SERVICE_VERSION = "1.0.0";
 const STATIC_FILES = new Map([
   ["/play", ["public/index.html", "text/html; charset=utf-8"]],
   ["/play/index.html", ["public/index.html", "text/html; charset=utf-8"]],
+  ["/play/manifest.webmanifest", ["public/manifest.webmanifest", "application/manifest+json; charset=utf-8"]],
+  ["/play/icons/icon-192.png", ["public/icons/icon-192.png", "image/png"]],
+  ["/play/icons/icon-512.png", ["public/icons/icon-512.png", "image/png"]],
+  ["/play/icons/icon-maskable-512.png", ["public/icons/icon-maskable-512.png", "image/png"]],
+  ["/play/icons/apple-touch-icon.png", ["public/icons/apple-touch-icon.png", "image/png"]],
   ["/play/app.js", ["public/app.js", "text/javascript; charset=utf-8"]],
   ["/play/core.js", ["public/core.js", "text/javascript; charset=utf-8"]],
   ["/play/location.js", ["public/location.js", "text/javascript; charset=utf-8"]],

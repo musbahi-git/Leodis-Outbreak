@@ -60,7 +60,7 @@ be demonstrated. Do not let UI polish or architecture planning delay the next wo
 ## 5. Backend and one complete small-group loop — server and browser client done, Unity client unverified
 
 - [x] Backend chosen: authoritative Node.js service in `server/`, zero runtime dependencies.
-      Owns hidden runner coordinates, reveals, captures, boundaries and disconnects. 84 tests
+      Owns hidden runner coordinates, reveals, captures, boundaries and disconnects. 85 tests
       passing; API and deployment documented in `docs/SERVER.md`.
 - [x] `RemoteBackend : IGameBackend`, plus join/host UI on the home screen. Lobby, roles, start,
       reveals, captures, end, practice mode for a solo field test.

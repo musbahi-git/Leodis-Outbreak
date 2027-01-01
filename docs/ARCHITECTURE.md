@@ -68,12 +68,13 @@ needs no build step. `docs/SERVER.md` is the API reference and the deployment gu
   nothing has changed it holds the request for up to 25 s, so the lobby and HUD update the
   moment something happens without polling in a tight loop.
 - `src/index.js` — wiring, tick loop, persistence loop, graceful shutdown.
-- `public/` — the browser play client: `index.html`, `app.js`, `location.js`, a dependency-free
-  `core.js` of pure helpers, the Leeds map data (`leeds.js`, `leeds-route.js`, `leeds-map.js`) and
-  vendored MapLibre GL JS. Served from the same origin as the API by an explicit allow-list, so
-  there is no CORS layer and no separate front-end deployment.
-- `test/` — 84 tests covering geometry, the session engine, the HTTP API, browser location
-  recovery and the browser client.
+- `public/` — the browser play client: `index.html`, the installable-app manifest and icons,
+  `app.js`, `location.js`, a dependency-free `core.js` of pure helpers, the Leeds map data
+  (`leeds.js`, `leeds-route.js`, `leeds-map.js`) and vendored MapLibre GL JS. Served from the same
+  origin as the API by an explicit allow-list, so there is no CORS layer and no separate front-end
+  deployment.
+- `test/` — 85 tests covering geometry, the session engine, the HTTP API, browser location
+  recovery, the browser client and the installable app manifest.
 - `tools/loadtest.js` — simulated players for load checks.
 
 Sessions live in one process. There is no shared store, so the service must run as a single

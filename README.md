@@ -17,8 +17,9 @@ Captured runners become hunters.
 | Unity project, Git, GitHub, Build Automation linked | Done |
 | Bootstrap screen (title, `Ready` → `Started`) | Done, rebuilt on UI Toolkit |
 | On-device Unity demo mode with synthetic players, reveals, captures, stylised 2D map | Implemented, awaiting device test |
-| Authoritative game server (84 tests, 300-player local load test) | Done, live on Render's free tier |
+| Authoritative game server (85 tests, 300-player local load test) | Done, live on Render's free tier |
 | Browser play client at `/play`, served by the game server | Working: hosted, joined, ran a solo playtest, played and ended in a real browser |
+| Installable iPhone Home Screen app (web app, not a native binary) | Manifest, full-screen metadata and icons served and tested; physical iPhone install not yet observed |
 | Real 3D Leeds map in the browser client | Working: OpenStreetMap building extrusions, terrain, landmarks, route and compass rendered at true coordinates |
 | Server-checked admin panel | Working: passcode login, game creation, settings, start/end and admin lock |
 | Server tests in GitHub Actions (Node 20 and 22) | Workflow added; GitHub is not starting jobs because the account is locked for a billing issue |
@@ -38,6 +39,12 @@ it shares with Unity are therefore exercised by a real browser client. The
 3D map was inspected close-up at Leeds city centre: real building extrusions, terrain and street
 labels rendered, with 42 buildings in view and 24 above 25 m. Treat the Unity client as ready for
 its first editor compile, not as proven.
+
+The browser client also carries a web app manifest, full-screen display metadata and 192, 512,
+maskable and Apple touch icons, so Safari can add it to the iPhone Home Screen as an app-like
+window. It is still a web app rather than a native IPA, and the installed flow has not been
+observed on a physical iPhone. See [`docs/IPHONE-PLAYTEST.md`](docs/IPHONE-PLAYTEST.md) for the
+install steps and the iOS 26 installed-web-app location caveat.
 
 The browser map is real OpenStreetMap geometry, not hand-modelled or photorealistic art. There is
 no free, keyless source of a photorealistic Leeds mesh; Google's Photorealistic 3D Tiles need a
@@ -104,15 +111,16 @@ docs/                           architecture, server API, roadmap, decisions, wo
 
 ```bash
 cd server
-node --test test/        # 84 tests
+node --test test/        # 85 tests
 node src/index.js        # http://localhost:8080
 ```
 
 Open <http://localhost:8080/play> for the browser client: enter a name, host a game, and the
 six-character code appears in the lobby. It is served by the game server itself, so it needs no
 separate deployment and no App Store or signing step. The same client is live at
-<https://leodis-outbreak.onrender.com/play>. For the zero-install iPhone route, including
-Safari location settings, see [`docs/IPHONE-PLAYTEST.md`](docs/IPHONE-PLAYTEST.md).
+<https://leodis-outbreak.onrender.com/play>. For the iPhone routes, including Safari location
+settings and the installable Home Screen app, see
+[`docs/IPHONE-PLAYTEST.md`](docs/IPHONE-PLAYTEST.md).
 
 The home screen also has an **Admin** button. It opens a passcode screen; the server checks the
 code and returns a short-lived admin token. From the panel you can create a game with a Leeds
@@ -135,7 +143,7 @@ a local server reached over the LAN. `docs/SERVER.md` covers both, including dep
 
 - `docs/ARCHITECTURE.md` — how the app and server are structured and why hidden runner positions never leave the server.
 - `docs/SERVER.md` — API reference, configuration, deployment and load-test numbers.
-- `docs/IPHONE-PLAYTEST.md` — the zero-install Safari route, iPhone location settings and native-build options.
+- `docs/IPHONE-PLAYTEST.md` — the Safari route, installable Home Screen app, iPhone location settings and native-build options.
 - `docs/IOS-RELEASE.md` — the exact Apple account, signing and install steps, and what they cost.
 - `docs/ANDROID-RELEASE.md` — the APK build routes, install steps and cleartext-HTTP note.
 - `docs/ROADMAP.md` — checkpoints from the project brief, in order.

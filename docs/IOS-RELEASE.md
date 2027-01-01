@@ -7,7 +7,8 @@ and signing work.
 
 If the goal is simply to play on the iPhone today, none of this is needed: the game server serves
 a browser client at `/play`, which runs on the phone with no Apple account, no Xcode and no
-signing. The zero-install Safari route, iPhone location settings and troubleshooting are in
+signing, and Safari can install that same page to the Home Screen as a standalone web app. The
+Safari and Home Screen routes, iPhone location settings and troubleshooting are in
 [IPHONE-PLAYTEST.md](IPHONE-PLAYTEST.md). The routes below are only for a native Unity install.
 
 There are exactly two routes to a native install. Pick one before starting, because they need
