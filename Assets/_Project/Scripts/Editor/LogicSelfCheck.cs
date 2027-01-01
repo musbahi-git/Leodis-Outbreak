@@ -41,6 +41,8 @@ namespace LeodisOutbreak.EditorTools
             CheckPositionFilter();
             CheckLocationPresentation();
             CheckRangingPolicy();
+            CheckConnectionStatus();
+            CheckCaptureDetail();
 
             string summary = _checks + " checks, " + _failures + " failed";
             if (_failures == 0)
@@ -295,6 +297,80 @@ namespace LeodisOutbreak.EditorTools
             Equal("3.2 m", RangingPolicy.Describe(3.24f), "a short distance reads to 10 cm");
             Equal("14 m", RangingPolicy.Describe(13.6f), "a longer distance reads in whole metres");
             Equal("distance unknown", RangingPolicy.Describe(-1f), "an unknown distance says so");
+        }
+
+        private static void CheckConnectionStatus()
+        {
+            EqualEnum(
+                ConnectionState.Offline,
+                ConnectionStatus.FromFailures(false, 0),
+                "a player who has not joined yet is offline");
+
+            EqualEnum(
+                ConnectionState.Live,
+                ConnectionStatus.FromFailures(true, 0),
+                "a clean run of syncs is live");
+
+            EqualEnum(
+                ConnectionState.Reconnecting,
+                ConnectionStatus.FromFailures(true, 1),
+                "one failed sync reconnects rather than declaring the game offline");
+
+            EqualEnum(
+                ConnectionState.Reconnecting,
+                ConnectionStatus.FromFailures(true, ConnectionStatus.OfflineAfterFailures - 1),
+                "the last failure before the threshold is still reconnecting");
+
+            EqualEnum(
+                ConnectionState.Offline,
+                ConnectionStatus.FromFailures(true, ConnectionStatus.OfflineAfterFailures),
+                "the threshold failure reports offline");
+
+            EqualEnum(
+                ConnectionState.Offline,
+                ConnectionStatus.FromFailures(true, 40),
+                "a long outage stays offline");
+
+            EqualEnum(
+                ConnectionState.Live,
+                ConnectionStatus.FromFailures(true, -1),
+                "a negative failure count cannot happen but never reads offline");
+
+            Equal("LIVE", ConnectionStatus.ShortLabel(ConnectionState.Live), "the live label is one word");
+            Equal(
+                "RECONNECTING",
+                ConnectionStatus.ShortLabel(ConnectionState.Reconnecting),
+                "the reconnecting label says what is happening");
+            Equal("OFFLINE", ConnectionStatus.ShortLabel(ConnectionState.Offline), "the offline label says what it is");
+
+            Contains("live", ConnectionStatus.ToneClass(ConnectionState.Live), "the live tone class names its state");
+            Contains(
+                "reconnecting",
+                ConnectionStatus.ToneClass(ConnectionState.Reconnecting),
+                "the reconnecting tone class names its state");
+            Contains("offline", ConnectionStatus.ToneClass(ConnectionState.Offline), "the offline tone class names its state");
+            NotEqual(
+                ConnectionStatus.ToneClass(ConnectionState.Live),
+                ConnectionStatus.ToneClass(ConnectionState.Offline),
+                "live and offline never share a colour");
+        }
+
+        private static void CheckCaptureDetail()
+        {
+            Equal(
+                string.Empty,
+                SessionPresentation.CaptureDetail(null),
+                "no local player means no capture claim");
+
+            Equal(
+                string.Empty,
+                SessionPresentation.CaptureDetail(Player("local", "Me", PlayerRole.Runner, true, false)),
+                "a runner still free gets no capture copy");
+
+            Contains(
+                "hunter",
+                SessionPresentation.CaptureDetail(Player("local", "Me", PlayerRole.Hunter, true, true)),
+                "a caught player is told they hunt now");
         }
 
         // ------------------------------------------------------------------ helpers

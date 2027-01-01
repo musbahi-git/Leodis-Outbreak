@@ -42,6 +42,9 @@ namespace LeodisOutbreak
         private int _lastRevealsPublished;
         private bool _lastCaptured;
 
+        /// <summary>How long the capture banner stays before it dismisses itself.</summary>
+        private const float CaptureBannerSeconds = 7f;
+
         private UIDocument _document;
         private VisualElement _root;
         private bool _bound;
@@ -80,6 +83,11 @@ namespace LeodisOutbreak
         private LocationTone _gpsTone;
         private bool _gpsSet;
         private Label _hudTimer;
+        private Label _hudConnection;
+        private VisualElement _captureBanner;
+        private Label _captureDetail;
+        private Button _captureDismiss;
+        private float _captureBannerHideAt;
         private Label _statRunners;
         private Label _statHunters;
         private Label _statReveal;
@@ -135,6 +143,13 @@ namespace LeodisOutbreak
 
             _backend.Tick(Time.unscaledDeltaTime);
             ApplySafeAreaIfChanged();
+
+            // The capture banner clears itself, so a player who is running does not have to
+            // stop and tap it. Tapping Got it is the shortcut, not the only way out.
+            if (_captureBannerHideAt > 0f && Time.realtimeSinceStartup >= _captureBannerHideAt)
+            {
+                HideCaptureBanner();
+            }
         }
 
         // ------------------------------------------------------------------ binding
@@ -175,6 +190,10 @@ namespace LeodisOutbreak
             _hudBrief = _root.Q<Label>("hud-brief");
             _gpsStatus = _root.Q<Label>("gps-status");
             _hudTimer = _root.Q<Label>("hud-timer");
+            _hudConnection = _root.Q<Label>("hud-connection");
+            _captureBanner = _root.Q<VisualElement>("capture-banner");
+            _captureDetail = _root.Q<Label>("capture-detail");
+            _captureDismiss = _root.Q<Button>("capture-dismiss");
             _statRunners = _root.Q<Label>("stat-runners");
             _statHunters = _root.Q<Label>("stat-hunters");
             _statReveal = _root.Q<Label>("stat-reveal");
@@ -242,6 +261,11 @@ namespace LeodisOutbreak
                 _copyCodeButton.clicked += OnCopyCodeClicked;
             }
 
+            if (_captureDismiss != null)
+            {
+                _captureDismiss.clicked += HideCaptureBanner;
+            }
+
             if (_helpBackButton != null)
             {
                 _helpBackButton.clicked += OnHelpBackClicked;
@@ -262,6 +286,11 @@ namespace LeodisOutbreak
             if (_hostPanel != null)
             {
                 _hostPanel.style.display = DisplayStyle.None;
+            }
+
+            if (_captureBanner != null)
+            {
+                _captureBanner.style.display = DisplayStyle.None;
             }
 
             _backend.ViewChanged += OnViewChanged;
@@ -579,6 +608,10 @@ namespace LeodisOutbreak
             if (captured && !_lastCaptured)
             {
                 HapticFeedback.Pulse();
+                if (view.Phase == SessionPhase.Running)
+                {
+                    ShowCaptureBanner(local.Value);
+                }
             }
             else if (view.RevealsPublished > _lastRevealsPublished)
             {
@@ -587,6 +620,61 @@ namespace LeodisOutbreak
 
             _lastRevealsPublished = view.RevealsPublished;
             _lastCaptured = captured;
+        }
+
+        /// <summary>
+        /// Raises the capture banner for a player who has just been caught. The copy comes from
+        /// SessionPresentation so the banner and the role brief cannot disagree.
+        /// </summary>
+        private void ShowCaptureBanner(PlayerView local)
+        {
+            if (_captureBanner == null)
+            {
+                return;
+            }
+
+            if (_captureDetail != null)
+            {
+                _captureDetail.text = SessionPresentation.CaptureDetail(local);
+            }
+
+            _captureBanner.style.display = DisplayStyle.Flex;
+            _captureBannerHideAt = Time.realtimeSinceStartup + CaptureBannerSeconds;
+        }
+
+        /// <summary>Hides the capture banner and cancels its self-dismiss timer.</summary>
+        private void HideCaptureBanner()
+        {
+            _captureBannerHideAt = 0f;
+            if (_captureBanner != null)
+            {
+                _captureBanner.style.display = DisplayStyle.None;
+            }
+        }
+
+        /// <summary>
+        /// States the link honestly in the HUD: live only while syncs are succeeding, and
+        /// hidden entirely for the offline demo, which has no link to describe.
+        /// </summary>
+        private void RenderConnection()
+        {
+            if (_hudConnection == null)
+            {
+                return;
+            }
+
+            bool online = _remote != null && object.ReferenceEquals(_backend, _remote) && _remote.HasJoined;
+            _hudConnection.style.display = online ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!online)
+            {
+                return;
+            }
+
+            ConnectionState state = _remote.Connection;
+            _hudConnection.text = ConnectionStatus.ShortLabel(state);
+            _hudConnection.EnableInClassList("hud__connection--live", state == ConnectionState.Live);
+            _hudConnection.EnableInClassList("hud__connection--reconnecting", state == ConnectionState.Reconnecting);
+            _hudConnection.EnableInClassList("hud__connection--offline", state == ConnectionState.Offline);
         }
 
         /// <summary>
@@ -735,6 +823,11 @@ namespace LeodisOutbreak
         {
             PlayerView? local = view.LocalPlayer;
 
+            if (view.Phase != SessionPhase.Running)
+            {
+                HideCaptureBanner();
+            }
+
             if (_hudRole != null)
             {
                 _hudRole.text = local.HasValue
@@ -753,6 +846,7 @@ namespace LeodisOutbreak
             }
 
             UpdateGpsStatus();
+            RenderConnection();
             UpdateHapticCues(view, local);
 
             if (_hudTimer != null)

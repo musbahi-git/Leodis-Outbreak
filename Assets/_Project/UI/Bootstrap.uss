@@ -265,6 +265,73 @@
     flex-shrink: 1;
 }
 
+.hud__topbar-right {
+    align-items: flex-end;
+}
+
+.hud__connection {
+    font-size: 20px;
+    letter-spacing: 4px;
+    color: var(--color-text-muted);
+    margin-bottom: 10px;
+}
+
+.hud__connection--live {
+    color: var(--color-local);
+}
+
+.hud__connection--reconnecting {
+    color: var(--color-runner);
+}
+
+.hud__connection--offline {
+    color: var(--color-hunter);
+}
+
+/* ---------- capture banner ---------- */
+
+.banner {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 26px;
+    margin-bottom: 20px;
+    border-radius: 24px;
+    border-width: 1px;
+    border-color: var(--color-accent);
+    background-color: rgba(200, 16, 46, 0.16);
+}
+
+.banner--hidden {
+    display: none;
+}
+
+.banner__text {
+    flex-shrink: 1;
+}
+
+.banner__title {
+    font-size: 28px;
+    -unity-font-style: bold;
+    letter-spacing: 3px;
+    color: var(--color-text);
+}
+
+.banner__detail {
+    font-size: 22px;
+    color: var(--color-text-muted);
+    white-space: normal;
+    margin-top: 6px;
+}
+
+.banner__dismiss {
+    height: 88px;
+    font-size: 24px;
+    padding: 0 28px;
+    margin-left: 18px;
+    flex-shrink: 0;
+}
+
 .hud__topbar .eyebrow {
     margin-bottom: 6px;
 }

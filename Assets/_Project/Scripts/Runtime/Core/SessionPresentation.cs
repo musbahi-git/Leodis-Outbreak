@@ -70,6 +70,20 @@ namespace LeodisOutbreak.Core
             return "Close in on the last known runner positions.";
         }
 
+        /// <summary>
+        /// Second line of the capture banner: what being caught changed, in the present tense.
+        /// Empty when the player has not been caught, so the banner can never claim otherwise.
+        /// </summary>
+        public static string CaptureDetail(PlayerView? player)
+        {
+            if (!player.HasValue || !player.Value.IsCaptured)
+            {
+                return string.Empty;
+            }
+
+            return "You are a hunter now. Catch a runner to convert them.";
+        }
+
         public static string OutcomeHeadline(SessionOutcome outcome)
         {
             switch (outcome)

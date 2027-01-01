@@ -101,10 +101,10 @@ Status: **Built**. Home also carries a How to play button, and the sheet can be 
 | Stats | Runners free, hunters, seconds to next reveal. | Built |
 | Roster | Compact list of players and roles, scrollable, local player pinned first. | Designed |
 | Event log | Newest first, latest line emphasised. | Built |
-| Connection state | `Live`, `Reconnecting`, `Offline` indicator that never lies. | Designed |
+| Connection state | `LIVE`, `RECONNECTING`, `OFFLINE` beside the clock, derived from failed syncs, and hidden in the offline demo. | Built |
 | End session | Confirmation dialog, because ending is destructive for everyone. | Designed |
 | Reveal cue | Haptic buzz when a reveal lands; visual pulse still to come. | Partly built |
-| Capture cue | Full-width banner `You have been caught` with the new role explained. | Designed |
+| Capture cue | Full-width `YOU HAVE BEEN CAUGHT` banner explaining the new role, with a Got it button and a seven-second self-dismiss. | Built |
 
 ## 6. Map
 
@@ -169,7 +169,7 @@ Status: 1 is **Designed**, 2 and 3 are **Later**.
 | Request timeout | Bounded retries with increasing delay, then a clear failure state. | Designed |
 | Session expired (401) | Stop polling, explain, return Home. | Built |
 | App backgrounded | Pause polling, resume on foreground, resync immediately, never double-count events. | Designed |
-| Network lost mid-game | `Reconnecting` indicator, automatic recovery, no data invented. | Designed |
+| Network lost mid-game | `RECONNECTING` and then `OFFLINE` beside the clock, recovery on the next successful sync, no data invented. | Built |
 | Server asleep (free tier) | First request may take ~30 s; show waking-up copy rather than a timeout. | Designed |
 
 ## 11. Polish checklist
@@ -193,11 +193,13 @@ in-app purchases, a server-authoritative map of other people's live positions
 ## 13. Build order
 
 1. Everything marked Built, verified on a real device for the first time.
-2. Identity persistence, How to play, role brief, roster, connection state.
-3. Capture and reveal cues, haptics, settings screen.
-4. Results personalisation and play again.
-5. Real 2D Leeds geography in the map.
-6. Only then: wider field test, then 3D.
+2. Settings screen, and the visual reveal pulse that haptics currently stand in for.
+3. Results personalisation, play again and share result.
+4. Real 2D Leeds geography in the map.
+5. Only then: wider field test, then 3D.
+
+Identity persistence, How to play, the role brief, the results roster, the connection
+indicator and the capture banner are done; each is marked Built in the tables above.
 
 Each step is a code change plus local Unity compilation and validation, not a CI
 build. A macOS build happens when a step is worth putting in someone's hand.

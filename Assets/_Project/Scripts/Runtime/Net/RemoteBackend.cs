@@ -44,6 +44,13 @@ namespace LeodisOutbreak.Net
 
         public bool HasJoined => !string.IsNullOrEmpty(_playerToken);
 
+        /// <summary>
+        /// What the HUD may say about the link right now. Derived from the join state and the
+        /// run of failed syncs, never from the last success, so a stalled poll stops claiming
+        /// to be live as soon as the failures mount.
+        /// </summary>
+        public ConnectionState Connection => ConnectionStatus.FromFailures(HasJoined, _consecutiveFailures);
+
         /// <summary>Reveal interval advertised by the server, used to age the radar rings.</summary>
         public float RevealIntervalSeconds { get; private set; } = 120f;
 
@@ -108,6 +115,7 @@ namespace LeodisOutbreak.Net
             _code = string.IsNullOrEmpty(joined.code) ? code : joined.code;
             _playerToken = joined.playerToken;
             _lastSeq = 0;
+            _consecutiveFailures = 0;
             StatusMessage = "Joined. Waiting for the game to start...";
             StartPolling();
             _location.Request();
@@ -173,6 +181,7 @@ namespace LeodisOutbreak.Net
             }
 
             _playerToken = joined.playerToken;
+            _consecutiveFailures = 0;
             StatusMessage = "Share the code, then start when everyone is in.";
             StartPolling();
             _location.Request();

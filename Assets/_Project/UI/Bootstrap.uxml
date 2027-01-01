@@ -47,7 +47,18 @@
                     <ui:Label name="hud-phase" text="HUNT IN PROGRESS" class="eyebrow eyebrow--accent" />
                     <ui:Label name="hud-role" text="You are a Hunter" class="hud__role" />
                 </ui:VisualElement>
-                <ui:Label name="hud-timer" text="03:00" class="hud__timer" />
+                <ui:VisualElement class="hud__topbar-right">
+                    <ui:Label name="hud-connection" text="LIVE" class="hud__connection hud__connection--live" />
+                    <ui:Label name="hud-timer" text="03:00" class="hud__timer" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="capture-banner" class="banner banner--hidden">
+                <ui:VisualElement class="banner__text">
+                    <ui:Label text="YOU HAVE BEEN CAUGHT" class="banner__title" />
+                    <ui:Label name="capture-detail" text="You are a hunter now. Catch a runner to convert them." class="banner__detail" />
+                </ui:VisualElement>
+                <ui:Button name="capture-dismiss" text="Got it" class="button button--ghost banner__dismiss" />
             </ui:VisualElement>
 
             <ui:Label name="hud-brief" text="" class="hud__brief" />
