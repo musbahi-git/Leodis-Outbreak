@@ -125,6 +125,23 @@
   .location-note.ok { color: var(--self); }
   .location-note.error { color: var(--hunter); }
 
+  .rules {
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.03);
+    padding: 0 14px;
+  }
+  .rules summary {
+    padding: 13px 0;
+    color: var(--muted);
+    font-size: 14px;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+  }
+  .rules ul { display: block; padding: 0 0 4px 18px; list-style: disc; }
+  .rules li { margin: 0 0 10px; font-size: 14px; line-height: 1.4; color: var(--muted); }
+  .rules li:last-child { margin-bottom: 0; }
+
   .label { margin: 4px 0 0; font-size: 12px; letter-spacing: 0.18em; color: var(--muted); }
 
   .code {
@@ -311,10 +328,19 @@
     <button id="join">Join a game</button>
     <button id="host" class="ghost">Host a game</button>
     <button id="playtest" class="ghost">Playtest here</button>
+    <p class="note" id="home-note" aria-live="polite">Online play uses your location. Nothing is stored on the server beyond your display name.</p>
     <p class="note location-note" id="location-status" aria-live="polite">Location is requested when you tap Join, Host or Playtest.</p>
     <button id="location-check" class="subtle">Check location</button>
+    <details class="rules">
+      <summary>How to play</summary>
+      <ul>
+        <li>Each player needs their own phone and real GPS.</li>
+        <li>Runners stay inside the play area and survive until the timer ends. The server reveals their position to hunters at set intervals.</li>
+        <li>Hunters close within capture distance of a runner to convert them. A captured runner joins the hunt.</li>
+        <li>The map and compass show only what the server has revealed. Practice mode is solo and has no hunters.</li>
+      </ul>
+    </details>
     <button id="admin-open" class="subtle">Admin</button>
-    <p class="note" id="home-note">Online play uses your location. Nothing is stored on the server beyond your display name.</p>
   </section>
 
   <section class="screen hidden" id="screen-lobby">
@@ -324,7 +350,7 @@
     <p class="label">PLAYERS</p>
     <ul id="lobby-players"></ul>
     <button id="start" class="hidden">Start the hunt</button>
-    <p class="note" id="lobby-note">Waiting for players.</p>
+    <p class="note" id="lobby-note" aria-live="polite">Waiting for players.</p>
     <button id="leave" class="ghost">Leave</button>
   </section>
 

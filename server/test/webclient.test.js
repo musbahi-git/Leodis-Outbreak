@@ -262,6 +262,7 @@ test("the browser client is served at /play", async () => {
   assert.match(response.text, /\/play\/app\.js/);
   assert.match(response.text, /id="playtest"/, "the browser must expose the solo playtest");
   assert.match(response.text, /id="lobby-share"/, "a host must be able to share an invite");
+  assert.match(response.text, /<summary>How to play<\/summary>/, "a new player needs the rules");
   assert.match(response.text, /id="location-status"/, "the phone must show a visible GPS status");
   assert.match(response.text, /class="map-attrib"/, "the map must carry visible data credits");
   assert.match(response.text, /https:\/\/www\.openstreetmap\.org\/copyright/);
