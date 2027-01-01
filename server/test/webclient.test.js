@@ -297,7 +297,7 @@ test("the live game gives the phone map room to breathe", async () => {
   assert.equal(app.status, 200);
   assert.match(
     app.text,
-    /document\.body\.dataset\.screen = target\.id\.replace\(\/\^screen-\/, ""\)/,
+    /document\.body\.dataset\.screen = screenName/,
     "changing screens must drive the compact game layout"
   );
 });
@@ -353,6 +353,11 @@ test("the client scripts are served as javascript", async () => {
   assert.match(app.text, /navigator\.share/, "iOS must get the native share sheet when available");
   assert.match(app.text, /navigator\.clipboard\.writeText/, "desktop must still be able to copy the link");
   assert.match(app.text, /invitedCode\(window\.location\.search\)/, "an invite must prefill the code");
+  assert.match(
+    app.text,
+    /navigator\.wakeLock\.request\("screen"\)/,
+    "a live hunt must ask to keep the screen awake"
+  );
 
   const location = await api("/play/location.js");
   assert.equal(location.status, 200);

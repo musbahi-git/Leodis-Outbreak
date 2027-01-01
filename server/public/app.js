@@ -94,6 +94,9 @@ const state = {
   adminToken: "",
   adminTimer: null,
   adminSignature: "",
+  screen: "",
+  wakeLock: null,
+  wakeLockPending: false,
 };
 
 // ------------------------------------------------------------------ transport
@@ -141,7 +144,48 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // ------------------------------------------------------------------ screens
 
+// A live hunt is useless if the phone sleeps. Keep the screen awake where the browser supports
+// it; a refusal or an unsupported browser must never stop the game.
+async function acquireWakeLock() {
+  if (state.wakeLock || state.wakeLockPending) return;
+  if (state.screen !== "game" || document.visibilityState !== "visible") return;
+  if (!navigator.wakeLock || typeof navigator.wakeLock.request !== "function") return;
+
+  state.wakeLockPending = true;
+  try {
+    const lock = await navigator.wakeLock.request("screen");
+    if (state.screen !== "game" || document.visibilityState !== "visible") {
+      void lock.release().catch(() => {});
+      return;
+    }
+    state.wakeLock = lock;
+    lock.addEventListener("release", () => {
+      if (state.wakeLock === lock) state.wakeLock = null;
+    });
+  } catch {
+    // Unsupported or refused wake locks are non-fatal.
+  } finally {
+    state.wakeLockPending = false;
+  }
+}
+
+function releaseWakeLock() {
+  const lock = state.wakeLock;
+  state.wakeLock = null;
+  if (lock) {
+    try {
+      void lock.release().catch(() => {});
+    } catch {
+      // The browser may already have released it.
+    }
+  }
+}
+
 function showScreen(target) {
+  const screenName = target.id.replace(/^screen-/, "");
+  const changed = state.screen !== screenName;
+  state.screen = screenName;
+
   for (const screen of [
     els.home,
     els.lobby,
@@ -152,7 +196,12 @@ function showScreen(target) {
   ]) {
     screen.classList.toggle("hidden", screen !== target);
   }
-  document.body.dataset.screen = target.id.replace(/^screen-/, "");
+  document.body.dataset.screen = screenName;
+
+  if (changed) {
+    if (screenName === "game") void acquireWakeLock();
+    else releaseWakeLock();
+  }
 }
 
 function setStatus(text, started) {
@@ -991,9 +1040,17 @@ els.adminCode.addEventListener("keydown", (event) => {
   if (event.key === "Enter") void onAdminUnlock();
 });
 
+function resumeWakeLock() {
+  if (document.visibilityState === "visible" && state.screen === "game") {
+    void acquireWakeLock();
+  }
+}
+
 // iOS Safari can suspend or stop the geolocation watch when the page is backgrounded. Re-check
 // and rebuild it whenever the page becomes visible again, and again on a normal window focus.
+// The wake lock is released by the browser during the same suspension, so reacquire it too.
 document.addEventListener("visibilitychange", resumeLocation);
+document.addEventListener("visibilitychange", resumeWakeLock);
 window.addEventListener("pageshow", resumeLocation);
 window.addEventListener("focus", resumeLocation);
 
