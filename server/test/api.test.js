@@ -298,6 +298,79 @@ test("long-poll waits for a change and returns early when one happens", async ()
   );
 });
 
+test("a finished session can be replayed for everyone", async () => {
+  const created = await createSession({
+    durationSeconds: 600,
+    revealIntervalSeconds: 60,
+    startingHunterCount: 1,
+  });
+  const one = await joinPlayer(created.code, "One");
+  const two = await joinPlayer(created.code, "Two");
+
+  await api(`/v1/sessions/${created.code}/start`, {
+    method: "POST",
+    token: created.organiserToken,
+    body: {},
+  });
+
+  const tooEarly = await api(`/v1/sessions/${created.code}/rematch`, {
+    method: "POST",
+    token: one.playerToken,
+    body: {},
+  });
+  assert.equal(tooEarly.status, 409);
+  assert.equal(tooEarly.json.error.code, "not_ended");
+
+  await api(`/v1/sessions/${created.code}/end`, {
+    method: "POST",
+    token: created.organiserToken,
+    body: {},
+  });
+
+  const wrongPlayer = await api(`/v1/sessions/${created.code}/rematch`, {
+    method: "POST",
+    token: "not-a-player",
+    body: {},
+  });
+  assert.equal(wrongPlayer.status, 401);
+
+  const rematch = await api(`/v1/sessions/${created.code}/rematch`, {
+    method: "POST",
+    token: two.playerToken,
+    body: {},
+  });
+  assert.equal(rematch.status, 200, rematch.text);
+  assert.equal(rematch.json.code, created.code);
+  assert.equal(rematch.json.config.durationSeconds, 600);
+
+  const synced = await api("/v1/sync", {
+    method: "POST",
+    token: one.playerToken,
+    body: { code: created.code, lastSeq: 0, waitMs: 0 },
+  });
+  assert.equal(synced.status, 200, synced.text);
+  assert.equal(synced.json.snapshot.phase, "running");
+  assert.equal(synced.json.snapshot.outcome, "undecided");
+  assert.equal(synced.json.snapshot.players.length, 2);
+  assert.equal(
+    synced.json.snapshot.players.filter((player) => player.role === "hunter").length,
+    1
+  );
+  assert.ok(synced.json.snapshot.events.some((event) => event.message.includes("Session started")));
+  assert.ok(
+    !synced.json.snapshot.events.some((event) => event.message.includes("Session ended")),
+    "the previous hunt's events must not leak into the rematch"
+  );
+
+  const twice = await api(`/v1/sessions/${created.code}/rematch`, {
+    method: "POST",
+    token: one.playerToken,
+    body: {},
+  });
+  assert.equal(twice.status, 409);
+  assert.equal(twice.json.error.code, "not_ended");
+});
+
 test("error responses are specific", async () => {
   const missing = await api("/v1/sessions/ZZZZZZ");
   assert.equal(missing.status, 404);

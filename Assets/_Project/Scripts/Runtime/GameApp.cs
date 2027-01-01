@@ -154,6 +154,10 @@ namespace LeodisOutbreak
         private Label _endPersonal;
         private ScrollView _endRoster;
         private string _rosterSignature;
+        private Button _endPlayAgainButton;
+        private Label _endNote;
+        private bool _playAgainPending;
+        private string _playAgainNote = string.Empty;
         private Button _endShareButton;
         private Button _homeButton;
 
@@ -297,6 +301,8 @@ namespace LeodisOutbreak
             _endSummary = _root.Q<Label>("end-summary");
             _endPersonal = _root.Q<Label>("end-personal");
             _endRoster = _root.Q<ScrollView>("end-roster");
+            _endPlayAgainButton = _root.Q<Button>("end-play-again");
+            _endNote = _root.Q<Label>("end-note");
             _endShareButton = _root.Q<Button>("end-share-button");
             _homeButton = _root.Q<Button>("home-button");
 
@@ -345,6 +351,11 @@ namespace LeodisOutbreak
             if (_endShareButton != null)
             {
                 _endShareButton.clicked += OnShareResultClicked;
+            }
+
+            if (_endPlayAgainButton != null)
+            {
+                _endPlayAgainButton.clicked += OnPlayAgainClicked;
             }
 
             if (_homeButton != null)
@@ -510,6 +521,11 @@ namespace LeodisOutbreak
                 _endShareButton.clicked -= OnShareResultClicked;
             }
 
+            if (_endPlayAgainButton != null)
+            {
+                _endPlayAgainButton.clicked -= OnPlayAgainClicked;
+            }
+
             if (_homeButton != null)
             {
                 _homeButton.clicked -= OnHomeClicked;
@@ -628,6 +644,62 @@ namespace LeodisOutbreak
                 _backend.StartSession(_demoConfig);
                 _startButton.SetEnabled(true);
             }).StartingIn(delayMs);
+        }
+
+        private void OnPlayAgainClicked()
+        {
+            if (_playAgainPending || _backend == null || _backend.View.Phase != SessionPhase.Ended)
+            {
+                return;
+            }
+
+            _playAgainPending = true;
+            SetPlayAgainNote("Starting a new hunt...");
+            if (_endPlayAgainButton != null)
+            {
+                _endPlayAgainButton.text = "Starting...";
+                _endPlayAgainButton.SetEnabled(false);
+            }
+
+            if (_homeButton != null)
+            {
+                _homeButton.SetEnabled(false);
+            }
+
+            _backend.PlayAgain();
+        }
+
+        private void SetPlayAgainNote(string text)
+        {
+            _playAgainNote = text ?? string.Empty;
+            if (_endNote == null)
+            {
+                return;
+            }
+
+            _endNote.text = _playAgainNote;
+            _endNote.EnableInClassList("end__note--hidden", string.IsNullOrEmpty(_playAgainNote));
+        }
+
+        private void RenderPlayAgain(SessionView view)
+        {
+            bool isRemote = _remote != null && object.ReferenceEquals(_backend, _remote);
+            if (_playAgainPending && isRemote && !string.IsNullOrEmpty(_remote.PlayAgainError))
+            {
+                _playAgainPending = false;
+                SetPlayAgainNote(_remote.PlayAgainError);
+            }
+
+            if (_endPlayAgainButton != null)
+            {
+                _endPlayAgainButton.text = _playAgainPending ? "Starting..." : "Play again";
+                _endPlayAgainButton.SetEnabled(view.Phase == SessionPhase.Ended && !_playAgainPending);
+            }
+
+            if (_homeButton != null)
+            {
+                _homeButton.SetEnabled(!_playAgainPending);
+            }
         }
 
         private void OnEndClicked()
@@ -1540,6 +1612,12 @@ namespace LeodisOutbreak
                 HideEndConfirmation();
             }
 
+            if (view.Phase != SessionPhase.Ended && (_playAgainPending || _playAgainNote.Length > 0))
+            {
+                _playAgainPending = false;
+                SetPlayAgainNote(string.Empty);
+            }
+
             // A sheet such as How to play owns the screen while it is open. The data below it
             // keeps updating, but the panel switch waits until the player dismisses it.
             bool canSwitch = _modalScreen == null;
@@ -1803,6 +1881,8 @@ namespace LeodisOutbreak
 
         private void RenderEnd(SessionView view)
         {
+            RenderPlayAgain(view);
+
             if (_endResult == null || _endSummary == null)
             {
                 return;

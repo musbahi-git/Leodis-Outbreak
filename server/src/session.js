@@ -408,6 +408,59 @@ export class Session {
     this.releaseWaiters();
   }
 
+  /**
+   * Starts the next hunt immediately for the same players and settings. Every participant
+   * may ask for a rematch once the previous hunt has ended; the session is already over, so
+   * this cannot interrupt play. Transient hunt state is cleared before roles are reassigned.
+   */
+  rematch({ now, rng = defaultRng }) {
+    if (this.phase !== PHASE.Ended) {
+      throw new SessionError(409, "not_ended", "Only a finished session can be replayed.");
+    }
+
+    this.events = [];
+    this.ranging = new Map();
+    this.rangingDeliveries = new Map();
+    this.ranges = new Map();
+
+    for (const player of this.players.values()) {
+      player.role = ROLE.Runner;
+      player.state = PLAYER_STATE.Active;
+      player.lat = null;
+      player.lon = null;
+      player.accuracy = null;
+      player.positionAt = 0;
+      player.rejectedUpdates = 0;
+      player.boundaryStrikes = 0;
+      player.capturesMade = 0;
+      player.capturedAt = 0;
+      player.capturedBy = null;
+      player.convertedAt = 0;
+      player.outAt = 0;
+      player.outReason = "";
+      player.revealedLat = null;
+      player.revealedLon = null;
+      player.revealedAt = 0;
+      player.lastPositionBroadcastAt = 0;
+      player.lastPublishedLat = null;
+      player.lastPublishedLon = null;
+    }
+
+    this.phase = PHASE.Lobby;
+    this.outcome = OUTCOME.Undecided;
+    this.startedAt = 0;
+    this.endedAt = 0;
+
+    const applied = this.start({
+      now,
+      config: this.config,
+      practice: this.players.size < 2,
+      rng,
+    });
+    this.releaseWaiters();
+    return applied;
+  }
+
   // ------------------------------------------------------------------ location
 
   /**

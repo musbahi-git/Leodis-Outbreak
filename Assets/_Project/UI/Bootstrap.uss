@@ -828,6 +828,22 @@
     margin-top: 18px;
 }
 
+.end__note {
+    font-size: 26px;
+    color: var(--color-text-muted);
+    white-space: normal;
+    -unity-text-align: middle-center;
+    margin: 12px 0 2px 0;
+}
+
+.end__note--hidden {
+    display: none;
+}
+
+.button:disabled {
+    opacity: 0.55;
+}
+
 /* ---------- end session confirmation ---------- */
 
 .confirm {

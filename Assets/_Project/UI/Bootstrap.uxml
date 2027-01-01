@@ -197,8 +197,10 @@
             </ui:VisualElement>
             <ui:ScrollView name="end-roster" class="end-roster" />
             <ui:VisualElement class="home__bottom">
+                <ui:Button name="end-play-again" text="Play again" class="button button--primary" />
+                <ui:Label name="end-note" text="" class="end__note end__note--hidden" />
                 <ui:Button name="end-share-button" text="Copy summary" class="button button--ghost" />
-                <ui:Button name="home-button" text="Back to home" class="button button--primary" />
+                <ui:Button name="home-button" text="Back to home" class="button button--secondary" />
             </ui:VisualElement>
         </ui:VisualElement>
 

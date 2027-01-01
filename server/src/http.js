@@ -330,7 +330,7 @@ export function createHandler({
       return;
     }
 
-    const sessionMatch = /^\/v1\/sessions\/([A-Za-z0-9]+)(?:\/(join|start|end|announce))?$/.exec(path);
+    const sessionMatch = /^\/v1\/sessions\/([A-Za-z0-9]+)(?:\/(join|start|rematch|end|announce))?$/.exec(path);
     if (sessionMatch) {
       const code = sessionMatch[1].toUpperCase();
       const action = sessionMatch[2] ?? "";
@@ -383,6 +383,17 @@ export function createHandler({
           practice: body.practice === true,
         });
         log("info", "Session started", { code: session.code, players: session.playerCount });
+        sendJson(res, 200, { ok: true, code: session.code, config: applied });
+        return;
+      }
+
+      if (method === "POST" && action === "rematch") {
+        const token = requireBearer(req);
+        if (!session.authenticatePlayer(token)) {
+          throw new SessionError(401, "invalid_token", "That player token is not valid for this session.");
+        }
+        const applied = session.rematch({ now: now() });
+        log("info", "Session rematched", { code: session.code, players: session.playerCount });
         sendJson(res, 200, { ok: true, code: session.code, config: applied });
         return;
       }

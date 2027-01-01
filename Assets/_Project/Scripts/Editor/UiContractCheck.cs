@@ -89,6 +89,8 @@ namespace LeodisOutbreak.EditorTools
             new Entry("end-summary", typeof(Label)),
             new Entry("end-personal", typeof(Label)),
             new Entry("end-roster", typeof(ScrollView)),
+            new Entry("end-play-again", typeof(Button)),
+            new Entry("end-note", typeof(Label)),
             new Entry("end-share-button", typeof(Button)),
             new Entry("home-button", typeof(Button)),
             new Entry("settings-button", typeof(Button)),

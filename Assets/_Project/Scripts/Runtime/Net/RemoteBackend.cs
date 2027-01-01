@@ -44,6 +44,12 @@ namespace LeodisOutbreak.Net
 
         public bool HasJoined => !string.IsNullOrEmpty(_playerToken);
 
+        /// <summary>True while the server is being asked to start a rematch.</summary>
+        public bool IsPlayingAgain => _rematchInFlight;
+
+        /// <summary>Why the last rematch request failed, or an empty string.</summary>
+        public string PlayAgainError { get; private set; } = string.Empty;
+
         /// <summary>
         /// What the HUD may say about the link right now. Derived from the join state and the
         /// run of failed syncs, never from the last success, so a stalled poll stops claiming
@@ -69,6 +75,7 @@ namespace LeodisOutbreak.Net
 #endif
         private bool _polling;
         private Coroutine _pollRoutine;
+        private bool _rematchInFlight;
         private int _consecutiveFailures;
         private readonly IRangingProvider _ranging = new NativeRangingProvider();
         private string _pendingReciprocalPeerId = string.Empty;
@@ -264,6 +271,47 @@ namespace LeodisOutbreak.Net
             }
         }
 
+        /// <summary>
+        /// Asks the server for a fresh hunt in the same session. Any player can ask once the
+        /// previous hunt has ended; the server keeps the players, settings and session code.
+        /// </summary>
+        public void PlayAgain()
+        {
+            if (_rematchInFlight)
+            {
+                return;
+            }
+
+            PlayAgainError = string.Empty;
+            if (string.IsNullOrEmpty(_code) || string.IsNullOrEmpty(_playerToken))
+            {
+                PlayAgainError = "Join a session before asking to play again.";
+                RaiseViewChanged();
+                return;
+            }
+
+            StartCoroutine(RematchCoroutine());
+        }
+
+        private IEnumerator RematchCoroutine()
+        {
+            _rematchInFlight = true;
+            int status = -1;
+            string response = string.Empty;
+            yield return Post("/v1/sessions/" + _code + "/rematch", "{}", _playerToken, (code, text) =>
+            {
+                status = code;
+                response = text;
+            });
+            _rematchInFlight = false;
+
+            if (status != 200)
+            {
+                PlayAgainError = DescribeFailure(status, response, "Could not start a new hunt");
+                RaiseViewChanged();
+            }
+        }
+
         public void ResetToLobby()
         {
             StopPolling();
@@ -274,6 +322,7 @@ namespace LeodisOutbreak.Net
             _lastSeq = 0;
             _consecutiveFailures = 0;
             StatusMessage = string.Empty;
+            PlayAgainError = string.Empty;
             _ranging.Stop();
             _pendingReciprocalPeerId = string.Empty;
 

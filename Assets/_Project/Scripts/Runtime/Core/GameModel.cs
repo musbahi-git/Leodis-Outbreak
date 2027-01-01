@@ -146,6 +146,12 @@ namespace LeodisOutbreak.Core
         /// <summary>Ends the session early. Safe to call in any phase.</summary>
         void EndSession();
 
+        /// <summary>
+        /// Starts a fresh hunt for the same players and settings once the previous one has
+        /// ended. The session code stays valid, so nobody has to join again.
+        /// </summary>
+        void PlayAgain();
+
         /// <summary>Returns to the lobby, discarding the finished session.</summary>
         void ResetToLobby();
 

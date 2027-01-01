@@ -119,6 +119,16 @@ namespace LeodisOutbreak.Demo
             FinishSession(SessionOutcome.Aborted, "Session ended by the player.");
         }
 
+        public void PlayAgain()
+        {
+            if (_view.Phase != SessionPhase.Ended)
+            {
+                return;
+            }
+
+            StartSession(_config);
+        }
+
         public void ResetToLobby()
         {
             _players.Clear();

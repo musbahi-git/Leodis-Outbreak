@@ -195,6 +195,14 @@ Organiser bearer token required. Body may include `{ "practice": true }`, which 
 game with no hunters. The browser client's **Playtest here** button uses this path after a real
 location fix, so the same flow works without a second player.
 
+### `POST /v1/sessions/:code/rematch`
+
+Player bearer token required. A finished hunt can be replayed in the same session: the server
+keeps the players, settings and join code, clears all capture, reveal and position state, then
+starts a fresh hunt. Every player may ask once the previous hunt has ended; asking while a hunt
+is still running returns `409 not_ended`. The long-poll is released immediately, so every phone
+moves to the new hunt without rejoining.
+
 ### `POST /v1/sessions/:code/end`
 
 Organiser bearer token required. Ends the session for everyone and publishes the outcome.

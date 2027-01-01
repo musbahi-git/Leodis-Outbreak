@@ -140,7 +140,7 @@ Status: 1 is **Designed**, 2 and 3 are **Later**.
 | Summary | Time played, captured count, still free, reveals published. | Built |
 | Roster | Every player with what happened to them, local player pinned first. | Built |
 | Personal line | What happened to you specifically: survived, caught at 04:12, never caught. | Built |
-| Play again | Same settings, new session, one tap. | Designed |
+| Play again | Same players and settings, a fresh hunt in one tap. | Built |
 | Share result | Plain-text summary suitable for a group chat. | Built |
 
 ## 8. Offline demo
