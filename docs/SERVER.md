@@ -13,7 +13,7 @@ exists.
 
 ```bash
 cd server
-node --test test/        # 105 tests
+node --test test/        # 123 tests
 node src/index.js        # listens on http://localhost:8080
 ```
 
@@ -122,10 +122,17 @@ All optional, read from the environment at start-up.
 | `PERSIST_INTERVAL_MS` | `5000` | How often state is flushed to disk. |
 | `SESSION_RETENTION_MINUTES` | `120` | How long an ended session stays in memory before it is swept. |
 | `ADMIN_CODE` | `LETSGO` | Passcode for the admin panel. Change this for any real event; the default is a development convenience, not a secret. |
+| `VAPID_PUBLIC_KEY` | generated | Public half of the Web Push key pair, base64url. Served to browsers by `GET /v1/push/key`. |
+| `VAPID_PRIVATE_KEY` | generated | Private half of the Web Push key pair, base64url. Never sent to a client and never logged. |
+| `VAPID_SUBJECT` | the project URL | Contact URI for the push service, either `mailto:` or an `https:` URL. |
 
 Game rules (area, radius, duration, capture radius, reveal interval) are per-session and are
 clamped server-side. The defaults are Woodhouse Moor: centre `53.81083, -1.56111`, radius
 280 m, 30-minute games, a reveal every 120 s, 12 m capture radius.
+
+When the VAPID keys are not set, the server generates one pair per process. That is fine for
+local play, but every restart invalidates existing subscriptions, so set both variables on a
+real deployment.
 
 ## API
 
@@ -211,6 +218,24 @@ Organiser bearer token required. Ends the session for everyone and publishes the
 
 Organiser bearer token required. Body `{ "message": "…" }`, published to all players as an
 event, for a "we start in two minutes" style message.
+
+### `GET /v1/push/key`
+
+The VAPID public key a browser needs before it can subscribe. Public by design.
+
+```json
+{ "ok": true, "enabled": true, "publicKey": "B...", "subject": "https://github.com/musbahi-git/Leodis-Outbreak" }
+```
+
+`enabled` is `false` and `publicKey` empty only when push has been switched off.
+
+### `POST /v1/push/subscribe` and `POST /v1/push/unsubscribe`
+
+Player bearer token required. Body `{ "code": "ABC123", "subscription": { ... } }`, where
+`subscription` is the browser's `PushSubscription.toJSON()`. A malformed subscription returns
+`400 invalid_subscription`; a server without VAPID keys returns `503 push_unavailable`.
+Subscriptions live in memory, so after a server restart each browser must subscribe again.
+Delivery is best effort, and a `404` or `410` from the push service forgets that subscription.
 
 ### `POST /v1/sync` — the main game loop call
 
@@ -318,6 +343,14 @@ This is enforced in `snapshotFor` on the server, not in the client:
   point until the next reveal — moving does not update what hunters see.
 - Eliminated and disconnected players are reported without a position.
 
+## Proximity alerts
+
+While a session is running, the server measures every hunted runner against the nearest fresh
+hunter. Inside 60 m it raises a warning at most once every 30 s, naming the hunter and the
+rounded distance. The warning appears in that player's snapshot as `alert`, and the same event
+is sent as a Web Push notification to every subscription the player registered. Clients never
+decide proximity, and the hunter is never told where the runner is.
+
 ## Deploying
 
 The server is live at <https://leodis-outbreak.onrender.com> on Render's free plan. The
@@ -358,15 +391,17 @@ cd server
 node --test test/
 ```
 
-105 tests, no dependencies to install first:
+123 tests, no dependencies to install first:
 
 | File | Covers |
 | --- | --- |
 | `test/geo.test.js` | Distance, projection and coordinate rounding |
-| `test/session.test.js` | Roles, timers, reveals, captures, boundaries, persistence, the null-free snapshot |
+| `test/session.test.js` | Roles, timers, reveals, captures, boundaries, persistence, proximity alerts, the null-free snapshot |
 | `test/api.test.js` | Every route, bearer auth, error envelopes, the status page not leaking codes |
 | `test/admin.test.js` | Passcode checking, token expiry, request throttling, admin game creation and settings |
 | `test/webclient.test.js` | Client helpers, projection parity with `src/geo.js`, static file serving, the installable app manifest and icon bytes, real map data, the solo playtest request and the exact request sequence the browser makes |
+| `test/webpush.test.js` | VAPID signing, aes128gcm encryption, subscription validation and push-service failure handling |
+| `test/pushhttp.test.js` | The push HTTP routes and a full encrypted delivery decrypted exactly as a browser would |
 | `test/location.test.js` | First-fix ordering, permission refusal, watch timeout recovery, resume refresh, cleanup and the browser timer regression |
 
 `.github/workflows/server-tests.yml` runs the suite on Node 20 and 22 for every push and pull

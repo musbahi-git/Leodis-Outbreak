@@ -73,7 +73,7 @@ needs no build step. `docs/SERVER.md` is the API reference and the deployment gu
   (`leeds.js`, `leeds-route.js`, `leeds-map.js`) and vendored MapLibre GL JS. Served from the same
   origin as the API by an explicit allow-list, so there is no CORS layer and no separate front-end
   deployment.
-- `test/` — 105 tests covering geometry, the session engine, the HTTP API, browser location
+- `test/` — 123 tests covering geometry, the session engine, the HTTP API, browser location
   recovery, the browser client, ranging and the installable app manifest.
 - `tools/loadtest.js` — load-test players for local or deployed load checks.
 
@@ -199,6 +199,7 @@ set-up is reproducible on any machine or in the cloud.
 
 ## Deliberately not here yet
 
-Push notifications, background location while the screen is locked, AR, a Cesium or authored 3D
+Push notifications from the Unity client (the server and browser client already implement Web
+Push), background location while the screen is locked, AR, a Cesium or authored 3D
 map inside Unity, and a multi-instance backend. The browser client already has a real 3D map;
 see `docs/ROADMAP.md`.

@@ -218,9 +218,10 @@ updates a line instead of adding a second, and the HUD keeps the six most recent
 
 ## 12. Deliberately not in the first device build
 
-Push notifications, background location with the screen locked, AR mode, accounts,
-in-app purchases, a server-authoritative map of other people's live positions
-(impossible by design), Android-specific polish, and any 3D city rendering.
+Push notifications from the Unity app, background location with the screen locked, AR mode,
+accounts, in-app purchases, a server-authoritative map of other people's live positions
+(impossible by design), Android-specific polish, and any 3D city rendering. The browser client
+does support proximity alerts and Web Push; see `docs/SERVER.md`.
 
 ## 13. Build order
 

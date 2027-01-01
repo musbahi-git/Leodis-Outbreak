@@ -79,6 +79,20 @@ seconds, can also help the phone obtain a fresh fix.
 - Start in a normal Safari tab. If that works, install the Home Screen app described below for a
   more app-like launcher. Testing the Safari tab first keeps the variables down.
 
+### Testing the proximity warning
+
+The warning only goes to a hunted runner, and only when the server measures a hunter within
+60 m. That needs two real devices: host on one, join second on the iPhone so it becomes the
+runner, then start the game with both devices close together. Within 30 seconds the iPhone shows
+"A zombie is nearby!" with the hunter's name and distance. Vibration is used where the browser
+supports it; iOS Safari does not expose that API, so expect the banner only.
+
+For a notification while the tab is in the background, add the client to the Home Screen first
+(see below), open it from there, tap **Enable alerts** and allow notifications. iOS only grants
+Web Push to installed web apps on iOS 16.4 or later. A closed tab, a sleeping phone or a denied
+permission all suppress the notification, while the in-page warning still appears whenever the
+tab is open.
+
 ### Troubleshooting
 
 | Symptom | What to check |

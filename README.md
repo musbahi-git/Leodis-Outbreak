@@ -7,7 +7,7 @@ Captured runners become hunters.
 - Long-term capacity target: 250 simultaneous players.
 - First playable target: 10–20 players in one bounded area.
 - Priority: a finished, demonstrable small version before a large platform.
-- Push notifications sent to the Hunted, 'A zombie is near by!'
+- Proximity warnings for the hunted, on screen and by Web Push ('A zombie is nearby!').
 - Prize winners, best zombie and last survivor.
 
 ## Status
@@ -17,13 +17,14 @@ Captured runners become hunters.
 | Unity project, Git, GitHub, Build Automation linked | Done |
 | Bootstrap screen (title, `Ready` → `Started`) | Done, rebuilt on UI Toolkit |
 | On-device Unity demo mode with synthetic players, reveals, captures, real Leeds vector map | Implemented and covered by editor checks, awaiting device test |
-| Authoritative game server (105 tests, 300-player local load test) | Done, live on Render's free tier; 100 players pass a deployed load test, 250 need a larger instance |
+| Authoritative game server (123 tests, 300-player local load test) | Done, live on Render's free tier; 100 players pass a deployed load test, 250 need a larger instance |
 | Browser play client at `/play`, served by the game server | Working: hosted, joined, ran a solo playtest, played and ended in a real browser |
+| Proximity alerts for the hunted (60 m, 30 s cooldown) | Implemented and verified against the live server: banner, vibration, Web Push and a Unity HUD warning; delivery to a physical phone not yet observed |
 | Shareable invite links | Code prefill verified in a real browser; native share sheet not yet exercised on an iPhone |
 | Installable iPhone Home Screen app (web app, not a native binary) | Manifest, full-screen metadata and icons served and tested; physical iPhone install not yet observed |
 | Real 3D Leeds map in the browser client | Working: OpenStreetMap building extrusions, terrain, landmarks, route and compass rendered at true coordinates |
 | Server-checked admin panel | Working: passcode login, game creation, settings, start/end and admin lock |
-| Server tests in GitHub Actions (Node 20 and 22) | Workflow provided; the verified run is local `npm test` (105 passing) |
+| Server tests in GitHub Actions (Node 20 and 22) | Workflow provided; the verified run is local `npm test` (123 passing) |
 | Unity online client: host/join, GPS, long-poll sync, practice mode | Written, compiled and covered by editor checks; not device-tested |
 | Android build: one-click APK menu, see `docs/ANDROID-RELEASE.md` | Built locally: arm64 debug APK, package and signature checked; not installed or launched |
 | Server deployed with a public URL | Live at <https://leodis-outbreak.onrender.com> (free tier, so it sleeps when idle) |
@@ -31,9 +32,15 @@ Captured runners become hunters.
 | First iOS cloud build | Blocked on Apple Developer Program enrolment, see `docs/IOS-RELEASE.md` |
 | Cesium or authored 3D map inside Unity | Later; the browser client already uses real geodata, see `docs/ROADMAP.md` |
 
+Work is paused until the Apple Developer account is available, apart from the browser playtest,
+which stays live at <https://leodis-outbreak.onrender.com/play>. Render's free tier sleeps after
+15 idle minutes, so the first visit may take up to half a minute to wake. When work resumes, the
+next step is a signed iOS build (see `docs/IOS-RELEASE.md`), then device testing of the checklist
+in `docs/APP-SPEC.md`.
+
 Nothing in the Unity client has run on a phone or been visually reviewed on a device. The
-project compiles in batch mode: the headless logic check passes 272 checks, the UI contract
-check finds no problems across 79 elements, and the EditMode (2/2) and PlayMode (6/6) suites
+project compiles in batch mode: the headless logic check passes 299 checks, the UI contract
+check finds no problems across 82 elements, and the EditMode (2/2) and PlayMode (6/6) suites
 pass. The browser client at `/play` has been driven end to end in Chrome — hosted, joined from
 a second tab, started, played with real browser geolocation, ended — and separately ran a solo
 playtest from a controlled Leeds location, including automatic recovery after a location-watch
@@ -116,7 +123,7 @@ docs/                           architecture, server API, roadmap, decisions, wo
 
 ```bash
 cd server
-node --test test/        # 105 tests
+node --test test/        # 123 tests
 node src/index.js        # http://localhost:8080
 ```
 
