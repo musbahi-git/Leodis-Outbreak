@@ -45,6 +45,18 @@ const els = {
   endResult: $("end-result"),
   endSummary: $("end-summary"),
   back: $("back"),
+  adminOpen: $("admin-open"),
+  adminLogin: $("screen-admin-login"),
+  adminCode: $("admin-code"),
+  adminUnlock: $("admin-unlock"),
+  adminLoginNote: $("admin-login-note"),
+  adminCancel: $("admin-cancel"),
+  adminPanel: $("screen-admin"),
+  adminNote: $("admin-note"),
+  adminCreate: $("admin-create"),
+  adminSessions: $("admin-sessions"),
+  adminRefresh: $("admin-refresh"),
+  adminLock: $("admin-lock"),
 };
 
 const state = {
@@ -60,18 +72,22 @@ const state = {
   area: null,
   fix: null,
   gpsNote: "",
+  adminToken: "",
+  adminTimer: null,
+  adminSignature: "",
 };
 
 // ------------------------------------------------------------------ transport
 
-async function post(path, body, token) {
-  const headers = { "content-type": "application/json" };
+async function request(path, { method = "GET", body, token } = {}) {
+  const headers = {};
+  if (body !== undefined) headers["content-type"] = "application/json";
   if (token) headers.authorization = "Bearer " + token;
 
   const response = await fetch(path, {
-    method: "POST",
+    method,
     headers,
-    body: JSON.stringify(body || {}),
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
 
   let payload = null;
@@ -94,12 +110,27 @@ async function post(path, body, token) {
   return payload;
 }
 
+function post(path, body, token) {
+  return request(path, { method: "POST", body: body === undefined ? {} : body, token });
+}
+
+function get(path, token) {
+  return request(path, { method: "GET", token });
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // ------------------------------------------------------------------ screens
 
 function showScreen(target) {
-  for (const screen of [els.home, els.lobby, els.game, els.end]) {
+  for (const screen of [
+    els.home,
+    els.lobby,
+    els.game,
+    els.end,
+    els.adminLogin,
+    els.adminPanel,
+  ]) {
     screen.classList.toggle("hidden", screen !== target);
   }
 }
@@ -366,6 +397,7 @@ async function onEnd() {
 
 function leaveSession() {
   stopPolling();
+  stopAdminPolling();
   state.code = "";
   state.organiserToken = "";
   state.playerToken = "";
@@ -384,6 +416,209 @@ function leaveSession() {
 function onBack() {
   leaveSession();
   setNote(els.homeNote, "");
+}
+
+// ------------------------------------------------------------------ admin
+
+function stopAdminPolling() {
+  if (state.adminTimer !== null) {
+    clearInterval(state.adminTimer);
+    state.adminTimer = null;
+  }
+}
+
+function startAdminPolling() {
+  stopAdminPolling();
+  state.adminTimer = setInterval(() => {
+    void refreshAdminSessions();
+  }, 5000);
+}
+
+function showAdminLogin(message) {
+  stopAdminPolling();
+  els.adminCode.value = "";
+  setNote(els.adminLoginNote, message || "");
+  setStatus("Admin");
+  showScreen(els.adminLogin);
+}
+
+function showAdminPanel(note) {
+  setNote(els.adminNote, note);
+  setStatus("Admin");
+  showScreen(els.adminPanel);
+}
+
+function lockAdmin(message) {
+  state.adminToken = "";
+  state.adminSignature = "";
+  stopAdminPolling();
+  els.adminSessions.replaceChildren();
+  showAdminLogin(message);
+}
+
+function onAdminOpen() {
+  if (state.adminToken) {
+    showAdminPanel("Signed in.");
+    void refreshAdminSessions();
+    startAdminPolling();
+    return;
+  }
+  showAdminLogin("");
+}
+
+async function onAdminUnlock() {
+  const code = els.adminCode.value.trim();
+  if (!code) {
+    setNote(els.adminLoginNote, "Enter the admin code.");
+    return;
+  }
+
+  els.adminUnlock.disabled = true;
+  setNote(els.adminLoginNote, "Checking...");
+
+  try {
+    const result = await post("/v1/admin/login", { code });
+    state.adminToken = result.adminToken;
+    state.adminSignature = "";
+    els.adminCode.value = "";
+    setNote(els.adminLoginNote, "");
+    showAdminPanel("Signed in. Create a game or manage the ones below.");
+    await refreshAdminSessions();
+    startAdminPolling();
+  } catch (error) {
+    setNote(els.adminLoginNote, error.message);
+  } finally {
+    els.adminUnlock.disabled = false;
+  }
+}
+
+async function refreshAdminSessions() {
+  if (!state.adminToken) return;
+
+  try {
+    const result = await get("/v1/admin/sessions", state.adminToken);
+    renderAdminSessions(Array.isArray(result.sessions) ? result.sessions : []);
+  } catch (error) {
+    if (error.status === 401) {
+      lockAdmin("Admin session expired. Enter the code again.");
+      return;
+    }
+    setNote(els.adminNote, error.message);
+  }
+}
+
+function renderAdminSessions(sessions) {
+  const signature = JSON.stringify(sessions);
+  if (signature === state.adminSignature) return;
+  state.adminSignature = signature;
+
+  els.adminSessions.replaceChildren();
+
+  if (sessions.length === 0) {
+    const item = document.createElement("li");
+    item.textContent = "No games yet.";
+    els.adminSessions.append(item);
+    return;
+  }
+
+  for (const session of sessions) {
+    const item = document.createElement("li");
+
+    const head = document.createElement("div");
+    head.className = "session-head";
+    const code = document.createElement("span");
+    code.className = "session-code";
+    code.textContent = session.code;
+    const meta = document.createElement("span");
+    meta.className = "session-meta";
+    meta.textContent = phaseLabel(session.phase) + " · " + countLabel(session.players, "player");
+    head.append(code, meta);
+
+    const actions = document.createElement("div");
+    actions.className = "session-actions";
+
+    if (session.phase === "lobby") {
+      const start = document.createElement("button");
+      start.textContent = "Start";
+      start.disabled = session.players < 2;
+      start.addEventListener("click", () => void onAdminAction(session.code, "start"));
+      actions.append(start);
+    }
+
+    if (session.phase !== "ended") {
+      const end = document.createElement("button");
+      end.className = "ghost";
+      end.textContent = "End";
+      end.addEventListener("click", () => void onAdminAction(session.code, "end"));
+      actions.append(end);
+    }
+
+    item.append(head, actions);
+    els.adminSessions.append(item);
+  }
+}
+
+async function onAdminCreate() {
+  if (!state.adminToken) return;
+
+  els.adminCreate.disabled = true;
+  setNote(els.adminNote, "Creating a game...");
+
+  try {
+    const created = await post("/v1/admin/sessions", {}, state.adminToken);
+    state.adminSignature = "";
+    await refreshAdminSessions();
+    setNote(
+      els.adminNote,
+      "Game " + created.code + " created. Share that code so players can join."
+    );
+    startAdminPolling();
+  } catch (error) {
+    if (error.status === 401) {
+      lockAdmin("Admin session expired. Enter the code again.");
+      return;
+    }
+    setNote(els.adminNote, error.message);
+  } finally {
+    els.adminCreate.disabled = false;
+  }
+}
+
+async function onAdminAction(code, action) {
+  if (!state.adminToken) return;
+
+  setNote(els.adminNote, (action === "start" ? "Starting " : "Ending ") + code + "...");
+
+  try {
+    await post("/v1/admin/sessions/" + code + "/" + action, {}, state.adminToken);
+    state.adminSignature = "";
+    await refreshAdminSessions();
+    setNote(els.adminNote, (action === "start" ? "Started " : "Ended ") + code + ".");
+  } catch (error) {
+    if (error.status === 401) {
+      lockAdmin("Admin session expired. Enter the code again.");
+      return;
+    }
+    setNote(els.adminNote, error.message);
+  }
+}
+
+function onAdminCancel() {
+  stopAdminPolling();
+  setNote(els.adminLoginNote, "");
+  setStatus("Ready");
+  showScreen(els.home);
+}
+
+function onAdminLock() {
+  state.adminToken = "";
+  state.adminSignature = "";
+  stopAdminPolling();
+  els.adminSessions.replaceChildren();
+  els.adminCode.value = "";
+  setNote(els.adminNote, "");
+  setStatus("Ready");
+  showScreen(els.home);
 }
 
 // ------------------------------------------------------------------ rendering
@@ -548,6 +783,16 @@ els.leave.addEventListener("click", () => {
 els.back.addEventListener("click", onBack);
 els.code.addEventListener("input", () => {
   els.code.value = normaliseCode(els.code.value);
+});
+
+els.adminOpen.addEventListener("click", onAdminOpen);
+els.adminUnlock.addEventListener("click", () => void onAdminUnlock());
+els.adminCancel.addEventListener("click", onAdminCancel);
+els.adminCreate.addEventListener("click", () => void onAdminCreate());
+els.adminRefresh.addEventListener("click", () => void refreshAdminSessions());
+els.adminLock.addEventListener("click", onAdminLock);
+els.adminCode.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") void onAdminUnlock();
 });
 
 showScreen(els.home);

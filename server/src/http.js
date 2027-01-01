@@ -6,6 +6,8 @@
 
 import { readFile } from "node:fs/promises";
 import { STATUS_CODES } from "node:http";
+import { AdminAuth } from "./admin.js";
+import { DEFAULT_ADMIN_CODE } from "./config.js";
 import { MAX_PLAYERS, PHASE, SessionError } from "./session.js";
 import { isValidSessionCode } from "./tokens.js";
 
@@ -149,9 +151,26 @@ function statusPage({ sessions, now }) {
  * @param {import("./store.js").SessionStore} options.store
  * @param {() => number} [options.now]
  * @param {(level: string, message: string, meta?: object) => void} [options.log]
+ * @param {import("./admin.js").AdminAuth} [options.admin]
  */
-export function createHandler({ store, now = Date.now, log = () => {} }) {
+export function createHandler({
+  store,
+  now = Date.now,
+  log = () => {},
+  admin = new AdminAuth({ code: DEFAULT_ADMIN_CODE, now }),
+}) {
   const startedAt = now();
+
+  function requireAdmin(req) {
+    const token = requireBearer(req);
+    if (!admin.authenticate(token, now())) {
+      throw new SessionError(
+        401,
+        "invalid_admin_token",
+        "Admin authorisation has expired. Enter the code again."
+      );
+    }
+  }
 
   async function route(req, res) {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -194,6 +213,85 @@ export function createHandler({ store, now = Date.now, log = () => {} }) {
         statusPage({ sessions: store.summary(now()), now: now() }),
         "text/html; charset=utf-8"
       );
+      return;
+    }
+
+    // POST /v1/admin/login — exchange the server-side passcode for a short-lived admin token.
+    if (method === "POST" && path === "/v1/admin/login") {
+      const body = await readBody(req);
+      const clientKey = req.socket?.remoteAddress ?? "unknown";
+      const result = admin.login(body.code, { now: now(), clientKey });
+      if (!result.ok) {
+        log("warn", "Admin sign-in failed", { reason: result.reason });
+        if (result.reason === "rate_limited") {
+          throw new SessionError(
+            429,
+            "too_many_attempts",
+            "Too many attempts. Wait a minute and try again."
+          );
+        }
+        throw new SessionError(401, "invalid_admin_code", "That admin code is not valid.");
+      }
+      sendJson(res, 200, {
+        ok: true,
+        adminToken: result.token,
+        expiresInSeconds: result.expiresInSeconds,
+      });
+      return;
+    }
+
+    // GET /v1/admin/sessions — every open game, including its code, for the admin panel.
+    if (method === "GET" && path === "/v1/admin/sessions") {
+      requireAdmin(req);
+      sendJson(res, 200, { ok: true, sessions: store.summary(now()) });
+      return;
+    }
+
+    // POST /v1/admin/sessions — create a game without joining it as a player.
+    if (method === "POST" && path === "/v1/admin/sessions") {
+      requireAdmin(req);
+      if (store.size >= MAX_SESSIONS) {
+        throw new SessionError(503, "server_busy", "Too many sessions are open. Try later.");
+      }
+      const body = await readBody(req);
+      const { session } = store.create({ config: body.config, now: now() });
+      log("info", "Admin created session", { code: session.code });
+      sendJson(res, 201, {
+        ok: true,
+        code: session.code,
+        config: session.appliedConfig(),
+        area: {
+          centerLat: session.config.centreLat,
+          centerLon: session.config.centreLon,
+          radiusMetres: session.config.areaRadiusMetres,
+        },
+        maxPlayers: MAX_PLAYERS,
+      });
+      return;
+    }
+
+    // POST /v1/admin/sessions/:code/start|end — run a game from the admin panel.
+    const adminSessionMatch = /^\/v1\/admin\/sessions\/([A-Za-z0-9]+)\/(start|end)$/.exec(path);
+    if (adminSessionMatch) {
+      requireAdmin(req);
+      const code = adminSessionMatch[1].toUpperCase();
+      const action = adminSessionMatch[2];
+      if (!isValidSessionCode(code)) {
+        throw new SessionError(400, "invalid_code", "Session codes are six characters.");
+      }
+      const session = store.require(code);
+      const body = await readBody(req);
+
+      if (action === "start") {
+        const applied = session.start({ config: body.config, now: now() });
+        log("info", "Admin started session", { code: session.code, players: session.playerCount });
+        sendJson(res, 200, { ok: true, code: session.code, config: applied });
+        return;
+      }
+
+      session.end({ now: now() });
+      log("info", "Admin ended session", { code: session.code });
+      sendJson(res, 200, { ok: true, code: session.code, phase: session.phase });
       return;
     }
 

@@ -154,6 +154,29 @@
   .events { gap: 4px; font-size: 14px; color: var(--muted); }
   .events li:first-child { color: var(--text); }
 
+  button.subtle {
+    background: transparent;
+    color: var(--muted);
+    font-size: 15px;
+    font-weight: 500;
+    padding: 12px;
+  }
+
+  #admin-sessions li {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+    background: var(--raised);
+    border-radius: 12px;
+  }
+
+  #admin-sessions .session-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  #admin-sessions .session-code { font-size: 20px; font-weight: 700; letter-spacing: 0.12em; color: var(--runner); }
+  #admin-sessions .session-meta { font-size: 14px; color: var(--muted); }
+  #admin-sessions .session-actions { display: flex; gap: 8px; }
+  #admin-sessions .session-actions button { width: auto; padding: 8px 14px; font-size: 15px; }
+
 
   @media (min-width: 480px) { h1 { font-size: 48px; } }
 </style>
@@ -173,6 +196,7 @@
     <input id="code" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABC123">
     <button id="join">Join a game</button>
     <button id="host" class="ghost">Host a game</button>
+    <button id="admin-open" class="subtle">Admin</button>
     <p class="note" id="home-note">Online play uses your location. Nothing is stored on the server beyond your display name.</p>
   </section>
 
@@ -206,6 +230,25 @@
     <h2 id="end-result">Session over</h2>
     <p class="note" id="end-summary"></p>
     <button id="back">Back to start</button>
+  </section>
+
+  <section class="screen hidden" id="screen-admin-login">
+    <h2>Admin</h2>
+    <label for="admin-code">Admin code</label>
+    <input id="admin-code" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Enter code">
+    <button id="admin-unlock">Unlock</button>
+    <p class="note" id="admin-login-note"></p>
+    <button id="admin-cancel" class="ghost">Back</button>
+  </section>
+
+  <section class="screen hidden" id="screen-admin">
+    <h2>Admin</h2>
+    <p class="note" id="admin-note">Create a game, then share its code.</p>
+    <button id="admin-create">Create game</button>
+    <p class="label">GAMES</p>
+    <ul id="admin-sessions"></ul>
+    <button id="admin-refresh" class="ghost">Refresh</button>
+    <button id="admin-lock" class="ghost">Lock admin</button>
   </section>
 </main>
 <script type="module" src="/play/app.js"></script>

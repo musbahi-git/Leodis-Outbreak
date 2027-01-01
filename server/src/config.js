@@ -14,6 +14,12 @@ import { isFiniteNumber, isValidLatitude, isValidLongitude } from "./geo.js";
 export const DEFAULT_CENTRE = { lat: 53.81083, lon: -1.56111 };
 export const DEFAULT_AREA_RADIUS_METRES = 280;
 
+/**
+ * Passcode for the admin panel. It is checked on the server and can be overridden with the
+ * ADMIN_CODE environment variable, which is what a real event should do.
+ */
+export const DEFAULT_ADMIN_CODE = "LETSGO";
+
 export const DEFAULT_SESSION_CONFIG = Object.freeze({
   durationSeconds: 1800,
   revealIntervalSeconds: 120,
@@ -118,5 +124,7 @@ export function loadEnv(env = process.env) {
     persistIntervalMs: Number.parseInt(env.PERSIST_INTERVAL_MS ?? "5000", 10),
     /** Finished sessions are dropped this long after they end. */
     sessionRetentionMinutes: Number.parseInt(env.SESSION_RETENTION_MINUTES ?? "120", 10),
+    /** Passcode for the admin panel. Change this for a real event. */
+    adminCode: env.ADMIN_CODE ?? DEFAULT_ADMIN_CODE,
   };
 }
