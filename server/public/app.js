@@ -149,6 +149,7 @@ function showScreen(target) {
   ]) {
     screen.classList.toggle("hidden", screen !== target);
   }
+  document.body.dataset.screen = target.id.replace(/^screen-/, "");
 }
 
 function setStatus(text, started) {

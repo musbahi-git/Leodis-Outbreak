@@ -253,6 +253,35 @@ test("the browser client is served at /play", async () => {
   assert.match(response.text, /name="apple-mobile-web-app-title" content="Leodis"/);
 });
 
+test("the live game gives the phone map room to breathe", async () => {
+  const response = await api("/play");
+  assert.equal(response.status, 200);
+  assert.match(
+    response.text,
+    /body\[data-screen="game"\] header h1 \{ display: none; \}/,
+    "the masthead must collapse while a game is live"
+  );
+  assert.match(
+    response.text,
+    /height: clamp\(320px, 48dvh, 440px\)/,
+    "the map must grow with the mobile viewport"
+  );
+  assert.match(response.text, /min-height: 100dvh/, "the shell must use the dynamic viewport");
+  assert.match(
+    response.text,
+    /overscroll-behavior-y: none/,
+    "map gestures must not trigger a pull-to-refresh"
+  );
+
+  const app = await api("/play/app.js");
+  assert.equal(app.status, 200);
+  assert.match(
+    app.text,
+    /document\.body\.dataset\.screen = target\.id\.replace\(\/\^screen-\/, ""\)/,
+    "changing screens must drive the compact game layout"
+  );
+});
+
 test("the installable app manifest describes the real game", async () => {
   const response = await api("/play/manifest.webmanifest");
   assert.equal(response.status, 200);
