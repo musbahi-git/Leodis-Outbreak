@@ -320,6 +320,15 @@ test("the exact sequence the browser performs returns what it renders", async ()
   }
 });
 
+test("the Docker image ships the browser client", async () => {
+  const dockerfile = await readFile(new URL("../Dockerfile", import.meta.url), "utf8");
+  assert.match(
+    dockerfile,
+    /^COPY public \.\/public$/m,
+    "the image must copy public/ or /play fails on a deployed server",
+  );
+});
+
 test("a second browser sees the first player in the lobby", async () => {
   const created = await api("/v1/sessions", { method: "POST", body: {} });
   const code = created.json.code;

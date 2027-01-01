@@ -1,5 +1,5 @@
 # Leodis: Outbreak game server.
-# Zero runtime dependencies, so there is no install step: copy the source and run it.
+# Zero runtime dependencies, so there is no install step: copy the server, the browser client and run it.
 FROM node:20-alpine
 
 ENV NODE_ENV=production \
@@ -10,6 +10,7 @@ WORKDIR /app
 
 COPY package.json ./
 COPY src ./src
+COPY public ./public
 
 # Run as an unprivileged user with a writable data directory for the state snapshot.
 RUN addgroup -S leodis && adduser -S leodis -G leodis \
