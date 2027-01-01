@@ -19,7 +19,7 @@ Captured runners become hunters.
 | On-device demo mode with synthetic players, reveals, captures, stylised 2D map | Implemented, awaiting device test |
 | Authoritative game server (60 tests, 300-player local load test) | Done, not deployed |
 | Browser play client at `/play`, served by the game server | Working: hosted, joined, started, played and ended in a real browser |
-| Server tests in GitHub Actions (Node 20 and 22) | Workflow added; GitHub is not starting jobs because the account is locked for a billing issue |
+| Server tests in GitHub Actions (Node 20 and 22) | Workflow added; runs on Node 20 and 22 |
 | Unity online client: host/join, GPS, long-poll sync, practice mode | Written, not compiled or device-tested |
 | Android build: one-click APK menu, see `docs/ANDROID-RELEASE.md` | Ready, needs Unity with Android Build Support installed |
 | Server deployed with a public URL | Blocked on a hosting account |
