@@ -1,0 +1,39 @@
+using UnityEditor;
+using UnityEngine;
+
+namespace LeodisOutbreak.EditorTools
+{
+    /// <summary>
+    /// Configures the Editor-side Unity Remote connection used for iPhone playtesting.
+    /// <para>
+    /// Unity Remote runs the project in the Editor and streams the device screen and inputs over
+    /// USB, so no signed iOS build is involved. The generic iOS option accepts any connected
+    /// iPhone and avoids storing a machine-specific device identifier in the repository.
+    /// </para>
+    /// </summary>
+    public static class UnityRemoteSetup
+    {
+        public const string IosDevice = "Any iOS Device";
+
+        [MenuItem("Leodis/Playtest/Configure Unity Remote for iOS")]
+        public static void ConfigureForIos()
+        {
+            string previous = EditorSettings.unityRemoteDevice;
+            EditorSettings.unityRemoteDevice = IosDevice;
+            AssetDatabase.SaveAssets();
+
+            string configured = EditorSettings.unityRemoteDevice;
+            if (configured != IosDevice)
+            {
+                Debug.LogError(
+                    "Leodis: Unity Remote device did not change to '" + IosDevice +
+                    "'. The Editor reported '" + configured + "' instead.");
+                return;
+            }
+
+            Debug.Log(
+                "Leodis: Unity Remote device set to '" + configured +
+                "' (was '" + previous + "'). Open Unity Remote 5 on the iPhone, then press Play.");
+        }
+    }
+}
