@@ -81,18 +81,36 @@ namespace LeodisOutbreak.EditorTools
         [MenuItem("Leodis/Validate/UI Contract", priority = 20)]
         public static void Run()
         {
+            string summary;
+            int failures = Inspect(out summary);
+            Finish(summary, failures);
+        }
+
+        /// <summary>
+        /// Checks the Bootstrap tree and returns how many problems it found, without touching
+        /// the batch-mode exit code. The NUnit wrapper uses this so a failure reports as a
+        /// failed test rather than ending the test run.
+        /// </summary>
+        public static int CountProblems()
+        {
+            string summary;
+            return Inspect(out summary);
+        }
+
+        private static int Inspect(out string summary)
+        {
             var asset = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(UxmlPath);
             if (asset == null)
             {
-                Finish("could not load " + UxmlPath, 1);
-                return;
+                summary = "could not load " + UxmlPath;
+                return 1;
             }
 
             VisualElement root = asset.Instantiate();
             if (root == null)
             {
-                Finish("could not instantiate " + UxmlPath, 1);
-                return;
+                summary = "could not instantiate " + UxmlPath;
+                return 1;
             }
 
             int failures = 0;
@@ -116,9 +134,8 @@ namespace LeodisOutbreak.EditorTools
                 }
             }
 
-            Finish(
-                "checked " + Required.Length + " elements, " + failures + " problem(s)",
-                failures);
+            summary = "checked " + Required.Length + " elements, " + failures + " problem(s)";
+            return failures;
         }
 
         private static void Finish(string summary, int failures)

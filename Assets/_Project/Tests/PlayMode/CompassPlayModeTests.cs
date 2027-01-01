@@ -1,0 +1,139 @@
+#if UNITY_EDITOR
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using LeodisOutbreak.Core;
+using LeodisOutbreak.UI;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace LeodisOutbreak.Tests
+{
+    /// <summary>
+    /// Play-mode checks for the HUD compass and the Bootstrap tree it lives in. They load the
+    /// real UXML and panel settings, so they fail if the asset stops carrying the compass, if
+    /// the compass stops hanging over the map's corner, or if its readout stops matching the
+    /// session it is given.
+    /// </summary>
+    public sealed class CompassPlayModeTests
+    {
+        private const string BootstrapPath = "Assets/_Project/UI/Bootstrap.uxml";
+        private const string PanelSettingsPath = "Assets/_Project/UI/LeodisPanelSettings.asset";
+
+        private GameObject _host;
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (_host != null)
+            {
+                Object.Destroy(_host);
+                _host = null;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator CompassHangsOverTheMapsTopRightCorner()
+        {
+            UIDocument document = BuildDocument();
+            yield return null;
+
+            VisualElement frame = document.rootVisualElement.Q<VisualElement>(className: "radar-frame");
+            VisualElement host = document.rootVisualElement.Q<VisualElement>("compass-host");
+            Assert.IsNotNull(frame, "Bootstrap.uxml has no radar-frame");
+            Assert.IsNotNull(host, "Bootstrap.uxml has no compass-host");
+            // Panel scaling means layout units are not raw pixels, so pin the size loosely: the
+            // dial must stay large enough to read at a glance, not land on an exact pixel count.
+            Assert.Greater(host.layout.width, 250f, "the compass host stays large");
+            Assert.Less(host.layout.width, 350f, "the compass host does not swamp the HUD");
+            Assert.Greater(host.layout.height, 290f, "the compass host keeps room for its caption");
+            Assert.Less(host.layout.height, 400f, "the compass host does not grow without limit");
+            Assert.Less(host.worldBound.yMin, frame.worldBound.yMin, "the compass hangs above the map frame");
+            Assert.Greater(host.worldBound.xMax, frame.worldBound.xMax, "the compass hangs past the map frame");
+
+            VisualElement map = document.rootVisualElement.Q<VisualElement>("radar-host");
+            Assert.IsNotNull(map, "Bootstrap.uxml has no radar-host");
+            Assert.Greater(
+                host.parent.IndexOf(host),
+                host.parent.IndexOf(map),
+                "the compass is drawn after the map, so it sits on top of it");
+        }
+
+        [UnityTest]
+        public IEnumerator CompassReadsTheNearestHunter()
+        {
+            UIDocument document = BuildDocument();
+            yield return null;
+
+            var compass = new CompassView();
+            document.rootVisualElement.Q<VisualElement>("compass-host").Add(compass);
+
+            compass.SetView(Scene(PlayerRole.Runner, Vector2.zero, PlayerRole.Hunter, new Vector2(12f, 0f)));
+            yield return null;
+
+            List<string> labels = compass.Query<Label>().ToList().Select(label => label.text).ToList();
+            CollectionAssert.Contains(labels, "12 m", "the compass states the distance");
+            CollectionAssert.Contains(labels, "NEAREST HUNTER", "the compass names what it points at");
+            Assert.AreEqual(PickingMode.Ignore, compass.pickingMode, "the compass never eats map taps");
+        }
+
+        [UnityTest]
+        public IEnumerator CompassSaysWhenItHasNoFix()
+        {
+            UIDocument document = BuildDocument();
+            yield return null;
+
+            var compass = new CompassView();
+            document.rootVisualElement.Q<VisualElement>("compass-host").Add(compass);
+
+            Assert.DoesNotThrow(() => compass.SetView(null), "a missing session must not break the compass");
+            yield return null;
+
+            List<string> labels = compass.Query<Label>().ToList().Select(label => label.text).ToList();
+            CollectionAssert.Contains(labels, "NO FIX", "the compass admits when it cannot find the player");
+            CollectionAssert.DoesNotContain(labels, "0 m", "the compass never invents a distance");
+        }
+
+        private UIDocument BuildDocument()
+        {
+            var go = new GameObject("CompassPlayModeTests");
+            go.SetActive(false);
+
+            var document = go.AddComponent<UIDocument>();
+            document.panelSettings = AssetDatabase.LoadAssetAtPath<PanelSettings>(PanelSettingsPath);
+            document.visualTreeAsset = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(BootstrapPath);
+
+            _host = go;
+            go.SetActive(true);
+
+            Assert.IsNotNull(document.panelSettings, "the panel settings asset is missing");
+            Assert.IsNotNull(document.visualTreeAsset, "the Bootstrap.uxml asset is missing");
+            return document;
+        }
+
+        private static SessionView Scene(PlayerRole me, Vector2 meAt, PlayerRole them, Vector2 themAt)
+        {
+            var view = new SessionView { Phase = SessionPhase.Running };
+            view.Players.Add(Player("me", me, true, meAt));
+            view.Players.Add(Player("them", them, false, themAt));
+            return view;
+        }
+
+        private static PlayerView Player(string id, PlayerRole role, bool local, Vector2 at)
+        {
+            return new PlayerView
+            {
+                Id = id,
+                DisplayName = id,
+                Role = role,
+                IsLocalPlayer = local,
+                KnownPosition = at,
+                HasKnownPosition = true
+            };
+        }
+    }
+}
+#endif

@@ -32,19 +32,7 @@ namespace LeodisOutbreak.EditorTools
             _checks = 0;
             _failures = 0;
 
-            CheckNameSanitising();
-            CheckCodeSanitising();
-            CheckProfileRoundTrip();
-            CheckLabels();
-            CheckRoleBrief();
-            CheckRoster();
-            CheckGeoMath();
-            CheckPositionFilter();
-            CheckLocationPresentation();
-            CheckRangingPolicy();
-            CheckConnectionStatus();
-            CheckCaptureDetail();
-            CheckCompass();
+            RunEveryCheck();
 
             string summary = _checks + " checks, " + _failures + " failed";
             if (_failures == 0)
@@ -60,6 +48,36 @@ namespace LeodisOutbreak.EditorTools
             {
                 EditorApplication.Exit(1);
             }
+        }
+
+        /// <summary>
+        /// Runs every check and returns how many failed, without touching the batch-mode exit
+        /// code. The NUnit wrapper uses this so a failure reports as a failed test rather than
+        /// ending the test run.
+        /// </summary>
+        public static int CountFailures()
+        {
+            _checks = 0;
+            _failures = 0;
+            RunEveryCheck();
+            return _failures;
+        }
+
+        private static void RunEveryCheck()
+        {
+            CheckNameSanitising();
+            CheckCodeSanitising();
+            CheckProfileRoundTrip();
+            CheckLabels();
+            CheckRoleBrief();
+            CheckRoster();
+            CheckGeoMath();
+            CheckPositionFilter();
+            CheckLocationPresentation();
+            CheckRangingPolicy();
+            CheckConnectionStatus();
+            CheckCaptureDetail();
+            CheckCompass();
         }
 
         // ------------------------------------------------------------------ cases
