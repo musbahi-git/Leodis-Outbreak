@@ -299,7 +299,8 @@ Two routes reach a metre or better, and neither is a code change to this app:
 2. **Ultra-wideband peer ranging for the capture moment.** Two iPhones with UWB
    can measure the distance between themselves directly, which is precisely the
    question a capture asks and is far more accurate than comparing two GNSS
-   fixes. It is a real option for this game and it is not built.
+   fixes. This needs no hardware purchase, because the radio is already in the
+   phone. See the section below.
 
 What this codebase contributes to the error budget, for the record: the server
 stores full-precision coordinates and compares them at full precision, the wire
@@ -307,8 +308,9 @@ format rounds to six decimal places (about 11 cm), distances use a haversine on
 the same earth radius on both sides, and nothing is smoothed or interpolated. The
 software adds no measurable error to whatever the receiver reports.
 
-Status: ceiling documented. Sub-metre on a bare iPhone is **not achievable**;
-external receiver support needs no code; UWB ranging is **Later**.
+Status: ceiling documented. Sub-metre positioning on a bare iPhone is **not
+achievable**; external receiver support needs no code; UWB ranging has its server
+side built, with the device side still to come.
 
 Sources: [GPS.gov](https://www.gps.gov/gps-accuracy),
 [open-sky receiver trial](https://bpspubs.onlinelibrary.wiley.com/doi/full/10.1002/2688-8319.70015),
@@ -318,3 +320,76 @@ Sources: [GPS.gov](https://www.gps.gov/gps-accuracy),
 [iOS accuracy setting comparison](https://www.flybuy.com/understanding-location-settings-for-your-ios-and-android-apps),
 [paired receiver behaviour](https://www.junipersys.com/support/article/14709),
 [RTK receiver guide](https://boundaryfinder.co.uk/gps-accuracy).
+
+### Proximity ranging without buying anything
+
+The earlier suggestion of an external RTK receiver was the wrong answer for this
+game. At 300 players and roughly £80 a receiver it is about £24,000 of hardware
+before anyone has played, for a game about walking around Leeds. It stays
+documented because it is the only route to sub-metre positioning, but it is not a
+route this game should take.
+
+The right answer is already in the players' pockets. Every iPhone from the 11
+onward contains an ultra-wideband radio, with the exceptions of the second- and
+third-generation iPhone SE, the 16e and the 17e. Two of those phones can measure
+the distance between themselves directly, using Apple's Nearby Interaction
+framework, with no accessory and no account. That is not a positioning system: it
+does not tell a phone where it is on Earth. It answers a narrower and much more
+useful question — how far apart are these two phones — which is exactly what a
+capture asks, and it answers it far better than subtracting two GNSS fixes that
+are each a few metres uncertain.
+
+So location is layered, and the layers have different jobs:
+
+1. **GPS keeps the map.** Position on the map, the reveal, the play area, the
+   distance readouts and everything the server decides about where a player is all
+   stay on Core Location. Nothing about UWB changes a player's coordinates.
+2. **UWB answers the capture question.** When a hunter is close enough to a runner
+   to try, the two phones range each other and the measured separation decides
+   whether the capture lands. A GPS-based capture at 12 m is a guess with a
+   several-metre error bar; a ranged capture at 3 m is a measurement.
+
+The server's part is a switchboard, not a surveyor. `POST /v1/sync` accepts an
+optional `ranging` object carrying this phone's discovery token and the peer it
+wants to range. Tokens are meaningless without the matching phone, are held for
+30 s, and are handed over only when both sides have offered. The server refuses an
+offer unless the hunt is running, both players are active, both positions are
+fresh, and the pair is within 60 m of each other; that gate is deliberately wider
+than the radio's useful range so a pairing already exists by the time two players
+are close enough to capture. Offers and tokens expire, at most four deliveries are
+held per player, and tokens are capped at 512 characters. The server never sees a
+distance, never stores one and never decides a capture from one.
+
+Using it on a device has constraints worth writing down before anyone builds the
+plugin:
+
+- The session works in the foreground only. A backgrounded session suspends, and
+  running one in the background needs the `com.apple.developer.nearby-interaction`
+  entitlement; foreground use needs no entitlement at all, only the
+  `NSNearbyInteractionUsageDescription` string, which this project already sets.
+- Apple's guidance puts the best results within about 9 m, with both phones
+  portrait, facing each other, back camera uppermost. That suits a capture, which
+  happens at conversational distance, and not a city-wide fix.
+- Accuracy is excellent when conditions are good and inconsistent when they are
+  not: published measurement work puts UWB error under 20 cm while also finding it
+  unreliable in some real environments. The game must therefore treat a failed
+  range as a failed range, not as a large distance.
+- Extended range on iPhone 15 and later widens the usable distance, but this game
+  does not depend on it.
+- Nothing here is cross-platform in the same way: Android UWB exists but is far
+  less uniform, so a mixed-device hunt falls back to GPS for captures.
+
+Status: the server side is built and covered by tests — nine session-level cases
+and one full HTTP round trip, run as part of the server suite. The iOS plugin and
+the Unity bridge that would drive it are **not built**, so no build of this app can
+range anything yet, and no claim is made that it does. That work needs a device
+build to test against, which is the same blocker as the rest of the on-device
+work.
+
+Sources: [Apple UWB device list](https://support.apple.com/en-gb/109512),
+[Nearby Interaction sessions](https://developer.apple.com/documentation/nearbyinteraction/initiating-and-maintaining-a-session),
+[discovery tokens](https://developer.apple.com/documentation/nearbyinteraction/nisession/discoverytoken),
+[entitlement guidance](https://developer.apple.com/forums/thread/796938),
+[usage description](https://developer.apple.com/documentation/bundleresources/information-property-list/nsnearbyinteractionusagedescription),
+[extended range](https://developer.apple.com/documentation/nearbyinteraction/extending-advanced-direction-finding-and-ranging),
+[UWB accuracy study](https://arxiv.org/html/2303.11220).

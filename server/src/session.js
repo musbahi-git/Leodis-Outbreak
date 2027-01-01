@@ -41,6 +41,29 @@ export const MAX_PLAYERS = 300;
 const MAX_NAME_LENGTH = 24;
 const MAX_STORED_EVENTS = 200;
 const EVENTS_PER_SNAPSHOT = 40;
+
+/**
+ * Phone-to-phone ranging, used to measure the true distance between two players
+ * with the ultra-wideband radios they already carry. The server never sees a
+ * measurement; it only relays the session tokens that let two phones range each
+ * other, and it refuses to relay them unless it can see the pair is close enough
+ * for the radio to be worth starting.
+ */
+export const RANGING = Object.freeze({
+  /**
+   * How far apart two players may be, on their reported GPS, and still have
+   * their tokens relayed. UWB itself wants a few metres, but a session takes a
+   * moment to establish, so the gate is deliberately generous: the pairing
+   * should already exist by the time the players are close enough to measure.
+   */
+  MaxSeparationMetres: 60,
+  /** How long an unanswered offer stands before it is forgotten. */
+  OfferLifetimeMs: 30000,
+  /** Ceiling on a discovery token; real ones are a few dozen bytes of base64. */
+  MaxTokenLength: 512,
+  /** Deliveries held per player. More than a couple is a client misbehaving. */
+  MaxDeliveries: 4,
+});
 /** Position broadcasts to other clients are capped to this cadence. */
 const POSITION_BROADCAST_INTERVAL_MS = 800;
 /** A hunter counts as "moved" for broadcast purposes past this distance. */
@@ -93,6 +116,8 @@ export class Session {
     this.endedAt = 0;
     this.nextRevealAt = 0;
     this.lastPositionBroadcastAt = 0;
+    this.ranging = new Map();
+    this.rangingDeliveries = new Map();
     this._waiters = new Set();
     this._connectedCountHint = 0;
   }
@@ -583,6 +608,129 @@ export class Session {
     }
     this._capture(target, player, "tag", now);
     return { ok: true, reason: "captured" };
+  }
+
+  /**
+   * Offers this player's ranging token for a peer, so the two phones can measure
+   * the distance between themselves directly. Called by both sides; when both
+   * offers are present the tokens are swapped and each player collects the
+   * other's on their next sync.
+   *
+   * The server is deliberately strict about who may be paired: same running
+   * session, both still playing, both with a fresh position, and close enough on
+   * that position for the radio to have any chance. That keeps the relay from
+   * becoming a way to make any two phones in the city talk to each other.
+   */
+  requestRanging({ player, peerId, token, now }) {
+    if (this.phase !== PHASE.Running) {
+      return { ok: false, reason: "not_running" };
+    }
+    if (player.state !== PLAYER_STATE.Active) {
+      return { ok: false, reason: "not_playing" };
+    }
+    if (typeof token !== "string" || token.length === 0 || token.length > RANGING.MaxTokenLength) {
+      return { ok: false, reason: "invalid_token" };
+    }
+    if (typeof peerId !== "string" || peerId.length === 0 || peerId === player.id) {
+      return { ok: false, reason: "invalid_peer" };
+    }
+    const peer = this.players.get(peerId);
+    if (!peer) {
+      return { ok: false, reason: "peer_not_found" };
+    }
+    if (peer.state !== PLAYER_STATE.Active) {
+      return { ok: false, reason: "peer_not_playing" };
+    }
+    if (player.lat === null || peer.lat === null) {
+      return { ok: false, reason: "position_unknown" };
+    }
+    if (!this.positionIsFresh(player, now) || !this.positionIsFresh(peer, now)) {
+      return { ok: false, reason: "position_stale" };
+    }
+
+    const separation = distanceMetres(
+      { lat: player.lat, lon: player.lon },
+      { lat: peer.lat, lon: peer.lon }
+    );
+    if (separation > RANGING.MaxSeparationMetres) {
+      return { ok: false, reason: "too_far", separationMetres: Math.round(separation) };
+    }
+
+    this._pruneRanging(now);
+    this.ranging.set(player.id, { peerId: peer.id, token, at: now });
+
+    const reciprocal = this.ranging.get(peer.id);
+    if (reciprocal && reciprocal.peerId === player.id) {
+      this._deliverRanging(peer.id, { peerId: player.id, token, at: now });
+      this._deliverRanging(player.id, { peerId: peer.id, token: reciprocal.token, at: now });
+      this.ranging.delete(peer.id);
+      this.ranging.delete(player.id);
+      this.bump(now);
+      return { ok: true, paired: true };
+    }
+
+    // Wake the peer's long poll so it can answer the offer promptly.
+    this.bump(now);
+    return { ok: true, paired: false };
+  }
+
+  /**
+   * Peer tokens waiting for this player, oldest first. Held until they expire
+   * rather than handed over once, so a lost response does not cost the pairing:
+   * a repeated token is harmless to a client that already holds it.
+   */
+  rangingDeliveriesFor(player, now) {
+    this._pruneRanging(now);
+    const deliveries = this.rangingDeliveries.get(player.id);
+    if (!deliveries || deliveries.length === 0) {
+      return [];
+    }
+    return deliveries.map((entry) => ({
+      peerId: entry.peerId,
+      token: entry.token,
+      ageSeconds: Math.max(0, Math.round((now - entry.at) / 1000)),
+    }));
+  }
+
+  /** Players waiting on this one to answer a ranging offer. */
+  pendingRangingRequests(player, now) {
+    this._pruneRanging(now);
+    const requests = [];
+    for (const [requesterId, offer] of this.ranging) {
+      if (offer.peerId !== player.id) {
+        continue;
+      }
+      requests.push({
+        peerId: requesterId,
+        ageSeconds: Math.max(0, Math.round((now - offer.at) / 1000)),
+      });
+    }
+    return requests;
+  }
+
+  _deliverRanging(playerId, entry) {
+    const list = this.rangingDeliveries.get(playerId) ?? [];
+    list.push(entry);
+    while (list.length > RANGING.MaxDeliveries) {
+      list.shift();
+    }
+    this.rangingDeliveries.set(playerId, list);
+  }
+
+  _pruneRanging(now) {
+    for (const [playerId, offer] of this.ranging) {
+      if (now - offer.at > RANGING.OfferLifetimeMs) {
+        this.ranging.delete(playerId);
+      }
+    }
+    for (const [playerId, list] of this.rangingDeliveries) {
+      const kept = list.filter((entry) => now - entry.at <= RANGING.OfferLifetimeMs);
+      if (kept.length === 0) {
+        this.rangingDeliveries.delete(playerId);
+      } else {
+        this.rangingDeliveries.set(playerId, kept);
+      }
+    }
   }
 
   _capture(runner, hunter, method, now) {

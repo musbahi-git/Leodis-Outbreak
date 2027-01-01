@@ -222,6 +222,13 @@ All fields except `code` are optional. `waitMs` turns the call into a long poll:
 changed since `lastSeq`, the server holds the request open (up to 25 s) until something does.
 That is what makes the lobby and the HUD update instantly without hammering the server.
 
+One more optional field drives phone-to-phone ranging: `"ranging": { "peerId": "p_…", "token": "…" }`.
+A client offers its own Nearby Interaction discovery token for a peer; the server holds that offer for
+30 s and, when the peer offers one back, puts each phone's token in the other's next response. Tokens
+are only relayed: no distance is measured or stored on the server. An offer is refused unless the hunt
+is running, both players are still active, both positions are fresh, and the pair is within 60 m of
+each other — generous, so the radio is already in range by the time they close.
+
 Response:
 
 ```json
@@ -230,12 +237,18 @@ Response:
   "unchanged": false,
   "positionStatus": { "…accepted or rejected, with a reason…" },
   "actionStatus": { "…result of the tag…" },
+  "ranging": { "status": {…}, "deliveries": […], "pending": […] },
   "snapshot": { "…the full authoritative view for this player…" }
 }
 ```
 
 `positionStatus` and `actionStatus` are `null` when the request did not include them; the Unity
 client ignores both and reads the snapshot.
+
+`ranging.status` is the result of the offer carried by this request, and is `null` when it carried
+none. `deliveries` holds peer tokens waiting for this player and `pending` lists players waiting on
+one from this player; both are empty when nothing is in flight. A relayed token stays available until
+it expires, so a dropped response does not cost the pairing.
 
 ### Snapshot shape
 

@@ -459,6 +459,16 @@ export function createHandler({
         }
       }
 
+      let rangingStatus = null;
+      if (body.ranging && typeof body.ranging === "object") {
+        rangingStatus = session.requestRanging({
+          player,
+          peerId: typeof body.ranging.peerId === "string" ? body.ranging.peerId : "",
+          token: typeof body.ranging.token === "string" ? body.ranging.token : "",
+          now: nowMs,
+        });
+      }
+
       const sinceSeq = Number.isFinite(Number(body.lastSeq)) ? Number(body.lastSeq) : 0;
       const requestedWait = Number(body.waitMs);
       const waitMs = Number.isFinite(requestedWait)
@@ -476,6 +486,11 @@ export function createHandler({
         unchanged: session.seq <= sinceSeq,
         positionStatus,
         actionStatus,
+        ranging: {
+          status: rangingStatus,
+          deliveries: session.rangingDeliveriesFor(player, viewNow),
+          pending: session.pendingRangingRequests(player, viewNow),
+        },
         snapshot: session.snapshotFor({ playerId: player.id, sinceSeq, now: viewNow }),
       });
       return;

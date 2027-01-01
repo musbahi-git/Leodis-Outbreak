@@ -364,3 +364,55 @@ test("the store restores sessions from a snapshot", async () => {
   assert.ok(session);
   assert.equal(session.authenticateOrganiser(created.organiserToken), true);
 });
+
+test("ranging tokens are relayed over HTTP between two close players", async () => {
+  const created = await createSession({
+    durationSeconds: 600,
+    revealIntervalSeconds: 60,
+    startingHunterCount: 1,
+    captureRadiusMetres: 12,
+  });
+  const players = [];
+  for (const name of ["Ahmad", "Sara"]) {
+    players.push(await joinPlayer(created.code, name));
+  }
+  await api(`/v1/sessions/${created.code}/start`, {
+    method: "POST",
+    token: created.organiserToken,
+    body: {},
+  });
+
+  const centre = { lat: 53.81083, lon: -1.56111 };
+  const north = (metres) => ({ lat: centre.lat + metres / 111320, lon: centre.lon });
+  const sync = (player, body) =>
+    api("/v1/sync", {
+      method: "POST",
+      token: player.playerToken,
+      body: { code: created.code, lastSeq: 0, waitMs: 0, ...body },
+    });
+
+  const [a, b] = players;
+  // 30 m apart: close enough to range, well outside the 12 m capture radius.
+  const placedA = await sync(a, { position: { ...north(200), accuracy: 5 } });
+  assert.equal(placedA.json.positionStatus.accepted, true, placedA.text);
+  const placedB = await sync(b, { position: { ...north(230), accuracy: 5 } });
+  assert.equal(placedB.json.positionStatus.accepted, true, placedB.text);
+
+  const offered = await sync(a, { ranging: { peerId: b.playerId, token: "token-from-a" } });
+  assert.equal(offered.json.ranging.status.ok, true, offered.text);
+  assert.equal(offered.json.ranging.status.paired, false);
+  assert.deepEqual(offered.json.ranging.deliveries, []);
+
+  const answered = await sync(b, { ranging: { peerId: a.playerId, token: "token-from-b" } });
+  assert.equal(answered.json.ranging.status.paired, true, answered.text);
+  assert.equal(answered.json.ranging.deliveries.length, 1);
+  assert.equal(answered.json.ranging.deliveries[0].peerId, a.playerId);
+  assert.equal(answered.json.ranging.deliveries[0].token, "token-from-a");
+
+  const collected = await sync(a, {});
+  assert.equal(collected.json.ranging.status, null);
+  assert.equal(collected.json.ranging.deliveries.length, 1);
+  assert.equal(collected.json.ranging.deliveries[0].peerId, b.playerId);
+  assert.equal(collected.json.ranging.deliveries[0].token, "token-from-b");
+  assert.deepEqual(collected.json.ranging.pending, []);
+});
