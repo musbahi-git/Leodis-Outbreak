@@ -141,6 +141,15 @@
     margin-bottom: 8px;
 }
 
+.home__links {
+    flex-direction: row;
+}
+
+.home__link {
+    flex-grow: 1;
+    flex-basis: 0px;
+}
+
 /* ---------- online card ---------- */
 
 .online-card {
@@ -504,6 +513,91 @@
     font-size: 32px;
     color: var(--color-text);
     white-space: normal;
+}
+
+/* ---------- settings ---------- */
+
+.screen--settings {
+    justify-content: flex-start;
+}
+
+.settings__scroll {
+    flex-grow: 1;
+    margin-bottom: 24px;
+}
+
+.settings__block {
+    margin-top: 32px;
+    padding: 28px 32px;
+    background-color: var(--color-bg-raised);
+    border-radius: 24px;
+    border-width: 1px;
+    border-color: var(--color-line);
+}
+
+.settings__row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 96px;
+    margin-top: 8px;
+}
+
+.settings__label {
+    font-size: 32px;
+    color: var(--color-text);
+}
+
+.settings__choice {
+    height: 88px;
+    min-width: 160px;
+    border-radius: 44px;
+    border-width: 1px;
+    border-color: var(--color-line);
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-size: 30px;
+    -unity-font-style: bold;
+}
+
+.settings__choice:active {
+    scale: 0.97 0.97;
+}
+
+.settings__choice--on {
+    border-color: var(--color-runner);
+    color: var(--color-runner);
+}
+
+.settings__hint {
+    font-size: 22px;
+    color: var(--color-text-muted);
+    white-space: normal;
+    margin-top: 12px;
+}
+
+.settings__status {
+    font-size: 26px;
+    color: var(--color-runner);
+    white-space: normal;
+    margin-top: 20px;
+}
+
+/* ---------- accessibility ---------- */
+
+.high-contrast {
+    --color-bg: #000000;
+    --color-bg-raised: #0A0A0A;
+    --color-line: rgba(255, 255, 255, 0.55);
+    --color-text: #FFFFFF;
+    --color-text-muted: rgba(255, 255, 255, 0.84);
+}
+
+.reduce-motion .screen,
+.reduce-motion .button,
+.reduce-motion .hud__timer,
+.reduce-motion .stat__value {
+    transition-duration: 0ms;
 }
 
 /* ---------- results roster ---------- */

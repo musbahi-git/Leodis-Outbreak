@@ -81,7 +81,21 @@ namespace LeodisOutbreak.EditorTools
             new Entry("end-personal", typeof(Label)),
             new Entry("end-roster", typeof(ScrollView)),
             new Entry("end-share-button", typeof(Button)),
-            new Entry("home-button", typeof(Button))
+            new Entry("home-button", typeof(Button)),
+            new Entry("settings-button", typeof(Button)),
+            new Entry("settings-screen", typeof(VisualElement)),
+            new Entry("settings-name-field", typeof(TextField)),
+            new Entry("settings-haptics", typeof(Button)),
+            new Entry("settings-reduce-motion", typeof(Button)),
+            new Entry("settings-high-contrast", typeof(Button)),
+            new Entry("settings-server-field", typeof(TextField)),
+            new Entry("settings-server-hint", typeof(Label)),
+            new Entry("settings-status", typeof(Label)),
+            new Entry("settings-reset-button", typeof(Button)),
+            new Entry("settings-back-button", typeof(Button)),
+            new Entry("settings-reset-confirm", typeof(VisualElement)),
+            new Entry("settings-reset-cancel", typeof(Button)),
+            new Entry("settings-reset-yes", typeof(Button))
         };
 
         [MenuItem("Leodis/Validate/UI Contract", priority = 20)]

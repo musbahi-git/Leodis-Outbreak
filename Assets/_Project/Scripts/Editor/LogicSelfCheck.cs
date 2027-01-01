@@ -68,6 +68,7 @@ namespace LeodisOutbreak.EditorTools
             CheckNameSanitising();
             CheckCodeSanitising();
             CheckProfileRoundTrip();
+            CheckServerUrlValidation();
             CheckLabels();
             CheckRoleBrief();
             CheckRoster();
@@ -109,7 +110,8 @@ namespace LeodisOutbreak.EditorTools
                 LastSessionCode = "ab12cd",
                 HapticsEnabled = false,
                 ReduceMotion = true,
-                ServerUrlOverride = "http://127.0.0.1:8080"
+                HighContrast = true,
+                ServerUrlOverride = "http://127.0.0.1:8080/"
             };
 
             saved.Save(store);
@@ -119,16 +121,38 @@ namespace LeodisOutbreak.EditorTools
             Equal("AB12CD", loaded.LastSessionCode, "saved code is normalised and restored");
             Equal(false, loaded.HapticsEnabled, "haptics setting is restored");
             Equal(true, loaded.ReduceMotion, "reduce motion setting is restored");
-            Equal("http://127.0.0.1:8080", loaded.ServerUrlOverride, "server override is restored");
+            Equal(true, loaded.HighContrast, "high contrast setting is restored");
+            Equal("http://127.0.0.1:8080", loaded.ServerUrlOverride, "server override is restored and trimmed");
 
             PlayerProfile empty = PlayerProfile.Load(new MemoryStore());
             Equal(string.Empty, empty.DisplayName, "a fresh install has no name");
             Equal(true, empty.HapticsEnabled, "haptics default to on");
+            Equal(false, empty.HighContrast, "high contrast defaults to off");
 
             loaded.Clear(store);
             PlayerProfile cleared = PlayerProfile.Load(store);
             Equal(string.Empty, cleared.DisplayName, "clearing forgets the name");
             Equal(string.Empty, cleared.LastSessionCode, "clearing forgets the last code");
+            Equal(false, cleared.HighContrast, "clearing restores the contrast default");
+        }
+
+        private static void CheckServerUrlValidation()
+        {
+            Equal(true, PlayerProfile.TrySanitiseServerUrl(null, out string blank), "a blank server address is allowed");
+            Equal(string.Empty, blank, "a blank server address means the build default");
+
+            Equal(true, PlayerProfile.TrySanitiseServerUrl("  https://example.com/  ", out string trimmed), "a full https address is allowed");
+            Equal("https://example.com", trimmed, "a trailing slash is removed");
+
+            Equal(true, PlayerProfile.TrySanitiseServerUrl("http://127.0.0.1:8080/game/", out string local), "a local http address is allowed");
+            Equal("http://127.0.0.1:8080/game", local, "a path is kept while its trailing slash goes");
+
+            Equal(false, PlayerProfile.TrySanitiseServerUrl("ftp://example.com", out _), "a non-http scheme is rejected");
+            Equal(false, PlayerProfile.TrySanitiseServerUrl("example.com", out _), "a bare host is rejected");
+            Equal(false, PlayerProfile.TrySanitiseServerUrl("https://example.com/?token=1", out _), "a query is rejected");
+            Equal(false, PlayerProfile.TrySanitiseServerUrl("https://example.com/#top", out _), "a fragment is rejected");
+            Equal(false, PlayerProfile.TrySanitiseServerUrl("https://exa mple.com", out _), "whitespace inside the address is rejected");
+            Equal(false, PlayerProfile.TrySanitiseServerUrl("https://" + new string('a', PlayerProfile.MaxServerUrlLength) + ".com", out _), "an overlong address is rejected");
         }
 
         private static void CheckLabels()

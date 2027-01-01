@@ -34,7 +34,10 @@
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement class="home__bottom">
-                <ui:Button name="how-to-play-button" text="How to play" class="button button--link" />
+                <ui:VisualElement class="home__links">
+                    <ui:Button name="how-to-play-button" text="How to play" class="button button--link home__link" />
+                    <ui:Button name="settings-button" text="Settings" class="button button--link home__link" />
+                </ui:VisualElement>
                 <ui:Button name="start-button" text="Start" class="button button--primary" />
                 <ui:Label name="home-footer" text="Online play uses live GPS. Start runs the offline demo." class="footer" />
             </ui:VisualElement>
@@ -124,6 +127,44 @@
             <ui:Button name="help-back-button" text="Back" class="button button--secondary" />
         </ui:VisualElement>
 
+        <!-- SETTINGS -->
+        <ui:VisualElement name="settings-screen" class="screen screen--settings screen--hidden">
+            <ui:ScrollView class="settings__scroll">
+                <ui:Label text="SETTINGS" class="eyebrow" />
+                <ui:Label text="Your game, your phone" class="title title--small" />
+
+                <ui:VisualElement class="settings__block">
+                    <ui:Label text="DISPLAY NAME" class="settings__label" />
+                    <ui:TextField name="settings-name-field" class="field" />
+                </ui:VisualElement>
+
+                <ui:VisualElement class="settings__block">
+                    <ui:VisualElement class="settings__row">
+                        <ui:Label text="Haptics" class="settings__label" />
+                        <ui:Button name="settings-haptics" text="On" class="settings__choice" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="settings__row">
+                        <ui:Label text="Reduce motion" class="settings__label" />
+                        <ui:Button name="settings-reduce-motion" text="Off" class="settings__choice" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="settings__row">
+                        <ui:Label text="High contrast" class="settings__label" />
+                        <ui:Button name="settings-high-contrast" text="Off" class="settings__choice" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+
+                <ui:VisualElement class="settings__block">
+                    <ui:Label text="SERVER URL" class="settings__label" />
+                    <ui:TextField name="settings-server-field" class="field" />
+                    <ui:Label name="settings-server-hint" text="" class="settings__hint" />
+                </ui:VisualElement>
+
+                <ui:Label name="settings-status" text="" class="settings__status" />
+                <ui:Button name="settings-reset-button" text="Reset profile" class="button button--ghost" />
+            </ui:ScrollView>
+            <ui:Button name="settings-back-button" text="Back" class="button button--secondary" />
+        </ui:VisualElement>
+
         <!-- END -->
         <ui:VisualElement name="end-screen" class="screen screen--end screen--hidden">
             <ui:VisualElement class="home__top">
@@ -147,6 +188,18 @@
                 <ui:VisualElement class="confirm__actions">
                     <ui:Button name="confirm-end-cancel" text="Keep playing" class="button button--ghost confirm__button" />
                     <ui:Button name="confirm-end-yes" text="End session" class="button button--secondary confirm__button confirm__button--last" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- RESET PROFILE CONFIRMATION -->
+        <ui:VisualElement name="settings-reset-confirm" class="confirm confirm--hidden">
+            <ui:VisualElement class="confirm__card">
+                <ui:Label text="Reset this profile?" class="confirm__title" />
+                <ui:Label text="This clears your name, last session code and preferences from this phone. It cannot be undone." class="confirm__body" />
+                <ui:VisualElement class="confirm__actions">
+                    <ui:Button name="settings-reset-cancel" text="Keep settings" class="button button--ghost confirm__button" />
+                    <ui:Button name="settings-reset-yes" text="Reset profile" class="button button--secondary confirm__button confirm__button--last" />
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>

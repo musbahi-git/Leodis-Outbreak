@@ -65,17 +65,20 @@ namespace LeodisOutbreak.Core
     {
         public const int MaxNameLength = 24;
         public const int SessionCodeLength = 6;
+        public const int MaxServerUrlLength = 200;
 
         private const string NameKey = "leodis.profile.displayName";
         private const string LastCodeKey = "leodis.profile.lastSessionCode";
         private const string HapticsKey = "leodis.settings.haptics";
         private const string ReduceMotionKey = "leodis.settings.reduceMotion";
+        private const string HighContrastKey = "leodis.settings.highContrast";
         private const string ServerUrlKey = "leodis.settings.serverUrl";
 
         public string DisplayName = string.Empty;
         public string LastSessionCode = string.Empty;
         public bool HapticsEnabled = true;
         public bool ReduceMotion;
+        public bool HighContrast;
         public string ServerUrlOverride = string.Empty;
 
         public static PlayerProfile Load(IProfileStore store)
@@ -90,7 +93,11 @@ namespace LeodisOutbreak.Core
             profile.LastSessionCode = SanitiseCode(store.GetString(LastCodeKey, string.Empty));
             profile.HapticsEnabled = store.GetBool(HapticsKey, true);
             profile.ReduceMotion = store.GetBool(ReduceMotionKey, false);
-            profile.ServerUrlOverride = store.GetString(ServerUrlKey, string.Empty);
+            profile.HighContrast = store.GetBool(HighContrastKey, false);
+            string storedServerUrl = store.GetString(ServerUrlKey, string.Empty);
+            profile.ServerUrlOverride = TrySanitiseServerUrl(storedServerUrl, out string serverUrl)
+                ? serverUrl
+                : string.Empty;
             return profile;
         }
 
@@ -105,7 +112,10 @@ namespace LeodisOutbreak.Core
             store.SetString(LastCodeKey, SanitiseCode(LastSessionCode));
             store.SetBool(HapticsKey, HapticsEnabled);
             store.SetBool(ReduceMotionKey, ReduceMotion);
-            store.SetString(ServerUrlKey, ServerUrlOverride ?? string.Empty);
+            store.SetBool(HighContrastKey, HighContrast);
+            store.SetString(
+                ServerUrlKey,
+                TrySanitiseServerUrl(ServerUrlOverride, out string serverUrl) ? serverUrl : string.Empty);
             store.Save();
         }
 
@@ -115,6 +125,7 @@ namespace LeodisOutbreak.Core
             LastSessionCode = string.Empty;
             HapticsEnabled = true;
             ReduceMotion = false;
+            HighContrast = false;
             ServerUrlOverride = string.Empty;
 
             if (store == null)
@@ -126,6 +137,7 @@ namespace LeodisOutbreak.Core
             store.DeleteKey(LastCodeKey);
             store.DeleteKey(HapticsKey);
             store.DeleteKey(ReduceMotionKey);
+            store.DeleteKey(HighContrastKey);
             store.DeleteKey(ServerUrlKey);
             store.Save();
         }
@@ -190,6 +202,57 @@ namespace LeodisOutbreak.Core
             }
 
             return builder.ToString();
+        }
+
+        /// <summary>
+        /// Validates a field-test server address. An empty value is valid and means "use the
+        /// build default"; anything accepted is an absolute http or https URL with no query or
+        /// fragment, trimmed of a trailing slash so request paths join cleanly.
+        /// </summary>
+        public static bool TrySanitiseServerUrl(string raw, out string cleaned)
+        {
+            cleaned = string.Empty;
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return true;
+            }
+
+            string trimmed = raw.Trim();
+            if (trimmed.Length > MaxServerUrlLength)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < trimmed.Length; i++)
+            {
+                if (char.IsWhiteSpace(trimmed[i]))
+                {
+                    return false;
+                }
+            }
+
+            if (!System.Uri.TryCreate(trimmed, System.UriKind.Absolute, out System.Uri uri))
+            {
+                return false;
+            }
+
+            if (uri.Scheme != System.Uri.UriSchemeHttp && uri.Scheme != System.Uri.UriSchemeHttps)
+            {
+                return false;
+            }
+
+            if (string.IsNullOrEmpty(uri.Host))
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+            {
+                return false;
+            }
+
+            cleaned = trimmed.TrimEnd('/');
+            return cleaned.Length > 0;
         }
     }
 }

@@ -40,6 +40,31 @@ namespace LeodisOutbreak.UI
         private float _pulse;
         private string _lastTargetId = string.Empty;
         private IVisualElementScheduledItem _ticker;
+        private bool _reduceMotion;
+
+        /// <summary>
+        /// When set, the needle jumps straight to its bearing and the ping ring is suppressed.
+        /// </summary>
+        public bool ReduceMotion
+        {
+            get => _reduceMotion;
+            set
+            {
+                _reduceMotion = value;
+                if (!value)
+                {
+                    return;
+                }
+
+                _pulse = 0f;
+                if (_hasBearing)
+                {
+                    _needleAngle = _targetAngle;
+                }
+
+                MarkDirtyRepaint();
+            }
+        }
 
         public CompassView()
         {
@@ -123,7 +148,7 @@ namespace LeodisOutbreak.UI
                 if (!string.Equals(reading.Id, _lastTargetId, StringComparison.Ordinal))
                 {
                     _lastTargetId = reading.Id;
-                    _pulse = 0.0001f;
+                    _pulse = _reduceMotion ? 0f : 0.0001f;
                 }
             }
             else
@@ -159,8 +184,10 @@ namespace LeodisOutbreak.UI
                 float delta = Mathf.DeltaAngle(_needleAngle, _targetAngle);
                 if (Mathf.Abs(delta) > 0.3f)
                 {
-                    _needleAngle = Mathf.LerpAngle(_needleAngle, _targetAngle, 0.18f);
-                    busy = true;
+                    _needleAngle = _reduceMotion
+                        ? _targetAngle
+                        : Mathf.LerpAngle(_needleAngle, _targetAngle, 0.18f);
+                    busy = !_reduceMotion;
                 }
                 else if (_needleAngle != _targetAngle)
                 {

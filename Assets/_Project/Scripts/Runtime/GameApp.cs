@@ -69,6 +69,22 @@ namespace LeodisOutbreak
         private Button _howToPlayButton;
         private Button _copyCodeButton;
 
+        // Settings
+        private Button _settingsButton;
+        private VisualElement _settingsScreen;
+        private TextField _settingsNameField;
+        private Button _settingsHaptics;
+        private Button _settingsReduceMotion;
+        private Button _settingsHighContrast;
+        private TextField _settingsServerField;
+        private Label _settingsServerHint;
+        private Label _settingsStatus;
+        private Button _settingsResetButton;
+        private Button _settingsBackButton;
+        private VisualElement _settingsResetConfirm;
+        private Button _settingsResetCancel;
+        private Button _settingsResetYes;
+
         // How to play
         private VisualElement _helpScreen;
         private Button _helpBackButton;
@@ -207,6 +223,21 @@ namespace LeodisOutbreak
             _howToPlayButton = _root.Q<Button>("how-to-play-button");
             _copyCodeButton = _root.Q<Button>("copy-code-button");
 
+            _settingsButton = _root.Q<Button>("settings-button");
+            _settingsScreen = _root.Q<VisualElement>("settings-screen");
+            _settingsNameField = _root.Q<TextField>("settings-name-field");
+            _settingsHaptics = _root.Q<Button>("settings-haptics");
+            _settingsReduceMotion = _root.Q<Button>("settings-reduce-motion");
+            _settingsHighContrast = _root.Q<Button>("settings-high-contrast");
+            _settingsServerField = _root.Q<TextField>("settings-server-field");
+            _settingsServerHint = _root.Q<Label>("settings-server-hint");
+            _settingsStatus = _root.Q<Label>("settings-status");
+            _settingsResetButton = _root.Q<Button>("settings-reset-button");
+            _settingsBackButton = _root.Q<Button>("settings-back-button");
+            _settingsResetConfirm = _root.Q<VisualElement>("settings-reset-confirm");
+            _settingsResetCancel = _root.Q<Button>("settings-reset-cancel");
+            _settingsResetYes = _root.Q<Button>("settings-reset-yes");
+
             _hudScreen = _root.Q<VisualElement>("hud-screen");
             _hudPhase = _root.Q<Label>("hud-phase");
             _hudRole = _root.Q<Label>("hud-role");
@@ -260,7 +291,7 @@ namespace LeodisOutbreak
                 compassHost.Add(_compass);
             }
 
-            _screens = new ScreenSwitcher(_homeScreen, _hudScreen, _endScreen, _helpScreen);
+            _screens = new ScreenSwitcher(_homeScreen, _hudScreen, _endScreen, _helpScreen, _settingsScreen);
 
             _startButton.clicked += OnStartClicked;
             if (_endButton != null)
@@ -308,6 +339,46 @@ namespace LeodisOutbreak
                 _howToPlayButton.clicked += OnHowToPlayClicked;
             }
 
+            if (_settingsButton != null)
+            {
+                _settingsButton.clicked += OnSettingsClicked;
+            }
+
+            if (_settingsHaptics != null)
+            {
+                _settingsHaptics.clicked += OnToggleHaptics;
+            }
+
+            if (_settingsReduceMotion != null)
+            {
+                _settingsReduceMotion.clicked += OnToggleReduceMotion;
+            }
+
+            if (_settingsHighContrast != null)
+            {
+                _settingsHighContrast.clicked += OnToggleHighContrast;
+            }
+
+            if (_settingsResetButton != null)
+            {
+                _settingsResetButton.clicked += OnSettingsResetClicked;
+            }
+
+            if (_settingsBackButton != null)
+            {
+                _settingsBackButton.clicked += OnSettingsBackClicked;
+            }
+
+            if (_settingsResetCancel != null)
+            {
+                _settingsResetCancel.clicked += HideSettingsResetConfirmation;
+            }
+
+            if (_settingsResetYes != null)
+            {
+                _settingsResetYes.clicked += OnSettingsResetConfirmed;
+            }
+
             if (_copyCodeButton != null)
             {
                 _copyCodeButton.clicked += OnCopyCodeClicked;
@@ -331,6 +402,21 @@ namespace LeodisOutbreak
             if (_codeField != null)
             {
                 _codeField.maxLength = PlayerProfile.SessionCodeLength;
+            }
+
+            if (_settingsNameField != null)
+            {
+                _settingsNameField.maxLength = PlayerProfile.MaxNameLength;
+            }
+
+            if (_settingsServerField != null)
+            {
+                _settingsServerField.maxLength = PlayerProfile.MaxServerUrlLength;
+            }
+
+            if (_settingsResetConfirm != null)
+            {
+                _settingsResetConfirm.AddToClassList("confirm--hidden");
             }
 
             LoadProfile();
@@ -404,6 +490,46 @@ namespace LeodisOutbreak
             if (_howToPlayButton != null)
             {
                 _howToPlayButton.clicked -= OnHowToPlayClicked;
+            }
+
+            if (_settingsButton != null)
+            {
+                _settingsButton.clicked -= OnSettingsClicked;
+            }
+
+            if (_settingsHaptics != null)
+            {
+                _settingsHaptics.clicked -= OnToggleHaptics;
+            }
+
+            if (_settingsReduceMotion != null)
+            {
+                _settingsReduceMotion.clicked -= OnToggleReduceMotion;
+            }
+
+            if (_settingsHighContrast != null)
+            {
+                _settingsHighContrast.clicked -= OnToggleHighContrast;
+            }
+
+            if (_settingsResetButton != null)
+            {
+                _settingsResetButton.clicked -= OnSettingsResetClicked;
+            }
+
+            if (_settingsBackButton != null)
+            {
+                _settingsBackButton.clicked -= OnSettingsBackClicked;
+            }
+
+            if (_settingsResetCancel != null)
+            {
+                _settingsResetCancel.clicked -= HideSettingsResetConfirmation;
+            }
+
+            if (_settingsResetYes != null)
+            {
+                _settingsResetYes.clicked -= OnSettingsResetConfirmed;
             }
 
             if (_copyCodeButton != null)
@@ -624,8 +750,7 @@ namespace LeodisOutbreak
             }
 
             _remote = gameObject.AddComponent<RemoteBackend>();
-            string serverUrl = string.IsNullOrEmpty(_serverUrlOverride) ? GameConfig.ServerUrl : _serverUrlOverride;
-            _remote.Configure(serverUrl);
+            _remote.Configure(ResolveServerUrl());
         }
 
         private void SetOnlineStatus(string message)
@@ -642,7 +767,6 @@ namespace LeodisOutbreak
         {
             _profileStore = new PlayerPrefsStore();
             _profile = PlayerProfile.Load(_profileStore);
-            HapticFeedback.Enabled = _profile.HapticsEnabled;
 
             if (_nameField != null)
             {
@@ -652,6 +776,308 @@ namespace LeodisOutbreak
             if (_codeField != null)
             {
                 _codeField.SetValueWithoutNotify(_profile.LastSessionCode);
+            }
+
+            RefreshSettingsFields();
+            ApplyProfileToUi();
+        }
+
+        /// <summary>
+        /// Pushes the stored preferences into the running app: haptics, motion, contrast and
+        /// the compass animation. Safe to call whenever a preference changes.
+        /// </summary>
+        private void ApplyProfileToUi()
+        {
+            if (_profile == null)
+            {
+                return;
+            }
+
+            HapticFeedback.Enabled = _profile.HapticsEnabled;
+
+            if (_root != null)
+            {
+                _root.EnableInClassList("reduce-motion", _profile.ReduceMotion);
+                _root.EnableInClassList("high-contrast", _profile.HighContrast);
+            }
+
+            if (_compass != null)
+            {
+                _compass.ReduceMotion = _profile.ReduceMotion;
+            }
+
+            SetChoice(_settingsHaptics, _profile.HapticsEnabled);
+            SetChoice(_settingsReduceMotion, _profile.ReduceMotion);
+            SetChoice(_settingsHighContrast, _profile.HighContrast);
+        }
+
+        private static void SetChoice(Button button, bool enabled)
+        {
+            if (button == null)
+            {
+                return;
+            }
+
+            button.text = enabled ? "On" : "Off";
+            button.EnableInClassList("settings__choice--on", enabled);
+        }
+
+        /// <summary>Shows the saved values, discarding anything typed but never applied.</summary>
+        private void RefreshSettingsFields()
+        {
+            if (_profile == null)
+            {
+                return;
+            }
+
+            if (_settingsNameField != null)
+            {
+                _settingsNameField.SetValueWithoutNotify(_profile.DisplayName);
+            }
+
+            if (_settingsServerField != null)
+            {
+                _settingsServerField.SetValueWithoutNotify(_profile.ServerUrlOverride);
+            }
+
+            if (_settingsServerHint != null)
+            {
+                _settingsServerHint.text = "Leave blank to use " + ResolveServerUrl() + ".";
+            }
+
+            if (_settingsStatus != null)
+            {
+                _settingsStatus.text = string.Empty;
+            }
+        }
+
+        /// <summary>The saved override, then the inspector override, then the build default.</summary>
+        private string ResolveServerUrl()
+        {
+            if (_profile != null && !string.IsNullOrEmpty(_profile.ServerUrlOverride))
+            {
+                return _profile.ServerUrlOverride;
+            }
+
+            return string.IsNullOrEmpty(_serverUrlOverride) ? GameConfig.ServerUrl : _serverUrlOverride;
+        }
+
+        private void OnSettingsClicked()
+        {
+            if (_settingsScreen == null)
+            {
+                return;
+            }
+
+            RefreshSettingsFields();
+            _modalScreen = _settingsScreen;
+            _screens.Show(_settingsScreen);
+        }
+
+        private void OnSettingsBackClicked()
+        {
+            if (!CommitSettings())
+            {
+                return;
+            }
+
+            _modalScreen = null;
+            _screens.Show(_homeScreen);
+        }
+
+        private void OnToggleHaptics()
+        {
+            if (_profile == null)
+            {
+                return;
+            }
+
+            _profile.HapticsEnabled = !_profile.HapticsEnabled;
+            SavePreferences("Haptics updated.");
+        }
+
+        private void OnToggleReduceMotion()
+        {
+            if (_profile == null)
+            {
+                return;
+            }
+
+            _profile.ReduceMotion = !_profile.ReduceMotion;
+            SavePreferences("Motion updated.");
+        }
+
+        private void OnToggleHighContrast()
+        {
+            if (_profile == null)
+            {
+                return;
+            }
+
+            _profile.HighContrast = !_profile.HighContrast;
+            SavePreferences("Contrast updated.");
+        }
+
+        private void SavePreferences(string message)
+        {
+            _profile.Save(_profileStore);
+            ApplyProfileToUi();
+            if (_settingsStatus != null)
+            {
+                _settingsStatus.text = message;
+            }
+        }
+
+        /// <summary>
+        /// Validates and stores the name and server address. A bad address keeps the sheet
+        /// open with a reason rather than silently pointing the next session at nothing.
+        /// </summary>
+        private bool CommitSettings()
+        {
+            if (_profile == null || _profileStore == null)
+            {
+                return true;
+            }
+
+            string displayName = PlayerProfile.SanitiseName(
+                _settingsNameField != null ? _settingsNameField.value : _profile.DisplayName);
+            string rawServerUrl = _settingsServerField != null
+                ? _settingsServerField.value
+                : _profile.ServerUrlOverride;
+
+            if (!PlayerProfile.TrySanitiseServerUrl(rawServerUrl, out string serverUrl))
+            {
+                if (_settingsStatus != null)
+                {
+                    _settingsStatus.text = "Use a full http:// or https:// address, with no query or fragment.";
+                }
+
+                return false;
+            }
+
+            bool serverChanged = !string.Equals(
+                serverUrl,
+                _profile.ServerUrlOverride,
+                System.StringComparison.Ordinal);
+
+            if (serverChanged && _remote != null && object.ReferenceEquals(_backend, _remote) &&
+                _backend.View.Phase == SessionPhase.Running)
+            {
+                if (_settingsStatus != null)
+                {
+                    _settingsStatus.text = "End the hunt before changing the server.";
+                }
+
+                return false;
+            }
+
+            _profile.DisplayName = displayName;
+            _profile.ServerUrlOverride = serverUrl;
+            _profile.Save(_profileStore);
+
+            if (_nameField != null)
+            {
+                _nameField.SetValueWithoutNotify(displayName);
+            }
+
+            if (_settingsNameField != null)
+            {
+                _settingsNameField.SetValueWithoutNotify(displayName);
+            }
+
+            if (_settingsServerField != null)
+            {
+                _settingsServerField.SetValueWithoutNotify(serverUrl);
+            }
+
+            if (serverChanged)
+            {
+                ResetRemote();
+            }
+
+            ApplyProfileToUi();
+            if (_settingsServerHint != null)
+            {
+                _settingsServerHint.text = "Leave blank to use " + ResolveServerUrl() + ".";
+            }
+
+            if (_settingsStatus != null)
+            {
+                _settingsStatus.text = "Saved on this phone.";
+            }
+
+            return true;
+        }
+
+        private void OnSettingsResetClicked()
+        {
+            if (_settingsResetConfirm == null)
+            {
+                return;
+            }
+
+            _settingsResetConfirm.EnableInClassList("confirm--hidden", false);
+            _settingsResetConfirm.BringToFront();
+        }
+
+        private void HideSettingsResetConfirmation()
+        {
+            if (_settingsResetConfirm != null)
+            {
+                _settingsResetConfirm.EnableInClassList("confirm--hidden", true);
+            }
+        }
+
+        private void OnSettingsResetConfirmed()
+        {
+            HideSettingsResetConfirmation();
+            if (_profile == null || _profileStore == null)
+            {
+                return;
+            }
+
+            _profile.Clear(_profileStore);
+            if (_nameField != null)
+            {
+                _nameField.SetValueWithoutNotify(string.Empty);
+            }
+
+            if (_codeField != null)
+            {
+                _codeField.SetValueWithoutNotify(string.Empty);
+            }
+
+            ResetRemote();
+            RefreshSettingsFields();
+            ApplyProfileToUi();
+            if (_settingsStatus != null)
+            {
+                _settingsStatus.text = "Profile reset.";
+            }
+        }
+
+        /// <summary>
+        /// Drops a configured backend so the next online action picks up the current server
+        /// address. Never called while a hunt is running.
+        /// </summary>
+        private void ResetRemote()
+        {
+            if (_remote == null)
+            {
+                return;
+            }
+
+            if (object.ReferenceEquals(_backend, _remote))
+            {
+                UseBackend(_demoBackend);
+            }
+
+            Destroy(_remote);
+            _remote = null;
+            _hosting = false;
+            if (_hostPanel != null)
+            {
+                _hostPanel.style.display = DisplayStyle.None;
             }
         }
 
