@@ -384,6 +384,10 @@ namespace LeodisOutbreak.Net
             _view.BestZombieCaptures = 0;
             _view.LastSurvivorName = string.Empty;
             _view.SurvivorNames = string.Empty;
+            _view.HunterNear = false;
+            _view.HunterDistanceMetres = 0;
+            _view.HunterName = string.Empty;
+            _view.AlertIssuedCount = 0;
             _view.Players.Clear();
             _view.RecentEvents.Clear();
             RaiseViewChanged();
@@ -614,6 +618,10 @@ namespace LeodisOutbreak.Net
             _view.BestZombieCaptures = snapshot.awards != null ? snapshot.awards.bestZombieCaptures : 0;
             _view.LastSurvivorName = snapshot.awards != null ? snapshot.awards.lastSurvivor ?? string.Empty : string.Empty;
             _view.SurvivorNames = snapshot.awards != null ? snapshot.awards.survivors ?? string.Empty : string.Empty;
+            _view.HunterNear = snapshot.alert != null && snapshot.alert.hunterNear;
+            _view.HunterDistanceMetres = snapshot.alert != null ? snapshot.alert.distanceMetres : 0;
+            _view.HunterName = snapshot.alert != null ? snapshot.alert.hunterName ?? string.Empty : string.Empty;
+            _view.AlertIssuedCount = snapshot.alert != null ? snapshot.alert.issuedCount : 0;
             _view.AreaHalfExtentMetres = snapshot.area != null ? snapshot.area.radiusMetres : 250f;
             _view.AreaCentreLatitude = snapshot.area != null ? snapshot.area.centerLat : 0d;
             _view.AreaCentreLongitude = snapshot.area != null ? snapshot.area.centerLon : 0d;

@@ -7,6 +7,9 @@ import {
   phaseLabel,
   outcomeLabel,
   awardLines,
+  alertText,
+  alertDetail,
+  isNewAlert,
   summarisePlayers,
   positionCaption,
   normaliseCode,
@@ -45,6 +48,9 @@ const els = {
   gamePhase: $("game-phase"),
   gameTimer: $("game-timer"),
   gameRole: $("game-role"),
+  gameAlert: $("game-alert"),
+  gameAlertDetail: $("game-alert-detail"),
+  alertEnable: $("alert-enable"),
   map: $("map"),
   mapLoading: $("map-loading"),
   compassNeedle: $("compass-needle"),
@@ -99,6 +105,10 @@ const state = {
   screen: "",
   wakeLock: null,
   wakeLockPending: false,
+  // Warnings: the count last announced, the service worker, and the push subscription, if any.
+  lastAlertCount: 0,
+  alertRegistration: null,
+  pushSubscription: null,
 };
 
 // ------------------------------------------------------------------ transport
@@ -830,6 +840,177 @@ function onAdminLock() {
 
 // ------------------------------------------------------------------ rendering
 
+// ------------------------------------------------------------------ alerts
+
+function base64UrlToBytes(value) {
+  const normalised = String(value || "").replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalised + "=".repeat((4 - (normalised.length % 4)) % 4);
+  const raw = atob(padded);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) {
+    bytes[i] = raw.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function notificationsSupported() {
+  return "Notification" in window && "serviceWorker" in navigator;
+}
+
+/** The worker that shows alerts and receives real push messages. Registered once per page. */
+async function serviceWorkerRegistration() {
+  if (state.alertRegistration) {
+    return state.alertRegistration;
+  }
+  if (!("serviceWorker" in navigator)) {
+    return null;
+  }
+  try {
+    state.alertRegistration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+  } catch {
+    state.alertRegistration = null;
+  }
+  return state.alertRegistration;
+}
+
+/**
+ * Asks for notification permission (which iOS only grants from a tap), then subscribes this
+ * device to push so warnings still arrive when the game is not on screen.
+ */
+async function onEnableAlerts() {
+  if (!notificationsSupported()) {
+    els.alertEnable.textContent = "Alerts unavailable";
+    return;
+  }
+  const registration = await serviceWorkerRegistration();
+  if (!registration) {
+    els.alertEnable.textContent = "Alerts unavailable";
+    return;
+  }
+  let permission = Notification.permission;
+  if (permission === "default") {
+    permission = await Notification.requestPermission();
+  }
+  if (permission !== "granted") {
+    els.alertEnable.textContent = "Alerts blocked";
+    return;
+  }
+  await ensurePushSubscription();
+  updateAlertControls();
+}
+
+async function ensurePushSubscription() {
+  if (!notificationsSupported() || Notification.permission !== "granted") {
+    return null;
+  }
+  const registration = await serviceWorkerRegistration();
+  if (!registration || !registration.pushManager) {
+    return null;
+  }
+  try {
+    const config = await get("/v1/push/key");
+    if (!config || !config.enabled || !config.publicKey) {
+      return null;
+    }
+    const existing = await registration.pushManager.getSubscription();
+    const subscription =
+      existing ||
+      (await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: base64UrlToBytes(config.publicKey),
+      }));
+    if (state.playerToken && state.code) {
+      await post(
+        "/v1/push/subscribe",
+        { code: state.code, subscription: subscription.toJSON() },
+        state.playerToken
+      );
+    }
+    state.pushSubscription = subscription;
+    return subscription;
+  } catch {
+    return null;
+  }
+}
+
+function updateAlertControls() {
+  if (!els.alertEnable) {
+    return;
+  }
+  const supported = notificationsSupported();
+  const granted = supported && Notification.permission === "granted";
+  const visible = supported && !granted && Boolean(state.code);
+  els.alertEnable.classList.toggle("hidden", !visible);
+  if (!visible) {
+    return;
+  }
+  els.alertEnable.textContent = "Enable alerts";
+  if (Notification.permission === "denied") {
+    els.alertEnable.textContent = "Alerts blocked in settings";
+  }
+}
+
+function vibrateAlert() {
+  if (typeof navigator.vibrate !== "function") {
+    return;
+  }
+  try {
+    navigator.vibrate([180, 90, 180]);
+  } catch {
+    // Vibration is a nicety; a phone that refuses it still shows the banner.
+  }
+}
+
+/**
+ * Shows the warning on screen and, the first time the server raises a fresh one, hands it to the
+ * notification system too. The server counts warnings, so repeats of the same warning stay quiet.
+ */
+function renderAlert(alert) {
+  const text = alertText(alert);
+  if (els.gameAlert) {
+    els.gameAlert.classList.toggle("hidden", !text);
+  }
+  if (els.gameAlertDetail) {
+    els.gameAlertDetail.textContent = alertDetail(alert);
+  }
+
+  const issued = Number(alert && alert.issuedCount) || 0;
+  if (issued < state.lastAlertCount) {
+    state.lastAlertCount = 0;
+  }
+  const fresh = isNewAlert(alert, state.lastAlertCount);
+  state.lastAlertCount = Math.max(state.lastAlertCount, issued);
+  if (!fresh) {
+    return;
+  }
+
+  vibrateAlert();
+  if (!document.hidden) {
+    return;
+  }
+  if (!notificationsSupported() || Notification.permission !== "granted") {
+    return;
+  }
+  const title = "A zombie is nearby!";
+  const options = {
+    body: alertDetail(alert),
+    tag: "leodis-hunter-near",
+    renotify: true,
+    icon: "/play/icons/icon-192.png",
+    data: { url: "/play" },
+  };
+  if (state.alertRegistration && state.alertRegistration.showNotification) {
+    void state.alertRegistration.showNotification(title, options).catch(() => {});
+    return;
+  }
+  try {
+    new Notification(title, options);
+  } catch {
+    // iOS only shows notifications through a service worker, so nothing happens here.
+  }
+}
+
+
 function render(snapshot) {
   state.view = snapshot;
   state.area = snapshot.area || state.area;
@@ -917,6 +1098,9 @@ function renderGame(snapshot) {
 
   const you = snapshot.players.find((player) => player.you);
   els.gameRole.textContent = you ? "You are a " + roleLabel(you.role).toLowerCase() : "Spectating";
+
+  renderAlert(snapshot.alert);
+  updateAlertControls();
 
   renderMap(snapshot, you);
   renderEvents();
@@ -1046,6 +1230,7 @@ els.adminCreate.addEventListener("click", () => void onAdminCreate());
 populateAdminPresets();
 els.mapFollow.addEventListener("click", () => { if (state.map) state.map.followSelf(); });
 els.mapRoute.addEventListener("click", () => { if (state.map) state.map.overview(); });
+if (els.alertEnable) els.alertEnable.addEventListener("click", () => void onEnableAlerts());
 els.adminRefresh.addEventListener("click", () => void refreshAdminSessions());
 els.adminLock.addEventListener("click", onAdminLock);
 els.adminCode.addEventListener("keydown", (event) => {
@@ -1076,3 +1261,5 @@ if (invited) {
 
 renderLocationStatus();
 showScreen(els.home);
+// Registering early means a granted player gets alerts without another tap.
+void serviceWorkerRegistration();

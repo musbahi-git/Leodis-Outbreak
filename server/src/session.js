@@ -85,6 +85,24 @@ export const RANGING = Object.freeze({
   /** Sanity ceiling on a reported distance; nothing in this game is 100 m apart and paired. */
   MaxRangeMetres: 100,
 });
+/**
+ * "A zombie is nearly here" warnings for the hunted.
+ *
+ * The gap is measured on the server from positions it already holds, so the warning cannot be
+ * worked out from anything a client could fake and every phone hears about the same hunter at
+ * the same moment. Hunters are public in this game, so the warning reveals nothing a player
+ * could not already read off the map.
+ */
+export const PROXIMITY = Object.freeze({
+  /** A hunter inside this radius counts as nearby. */
+  AlertMetres: 60,
+  /**
+   * One warning per player per cooldown, however often that player syncs. The hunted still see
+   * `hunterNear` while a hunter stays close; the cooldown only paces the notification itself.
+   */
+  CooldownMs: 30000,
+});
+
 /** Position broadcasts to other clients are capped to this cadence. */
 const POSITION_BROADCAST_INTERVAL_MS = 800;
 /** A hunter counts as "moved" for broadcast purposes past this distance. */
@@ -142,6 +160,8 @@ export class Session {
     this.ranges = new Map();
     this._waiters = new Set();
     this._connectedCountHint = 0;
+    /** Warnings raised since the transport last collected them, for push delivery. */
+    this.alertQueue = [];
   }
 
   // ------------------------------------------------------------------ helpers
@@ -300,6 +320,8 @@ export class Session {
       lastPositionBroadcastAt: 0,
       lastPublishedLat: null,
       lastPublishedLon: null,
+      lastProximityAlertAt: 0,
+      proximityAlerts: 0,
     };
 
     this.players.set(player.id, player);
@@ -444,6 +466,8 @@ export class Session {
       player.lastPositionBroadcastAt = 0;
       player.lastPublishedLat = null;
       player.lastPublishedLon = null;
+      player.lastProximityAlertAt = 0;
+      player.proximityAlerts = 0;
     }
 
     this.phase = PHASE.Lobby;
@@ -982,9 +1006,34 @@ export class Session {
         : 0;
 
     const players = [];
+    const hunted =
+      this.phase === PHASE.Running &&
+      viewer.role === ROLE.Runner &&
+      viewer.state === PLAYER_STATE.Active &&
+      viewer.lat !== null;
+    let nearestHunter = null;
+    let nearestHunterMetres = 0;
     for (const player of this.players.values()) {
       players.push(this._playerView(player, viewer, now));
+      if (!hunted) continue;
+      if (
+        player.role !== ROLE.Hunter ||
+        player.state === PLAYER_STATE.Out ||
+        player.lat === null ||
+        !this.positionIsFresh(player, now)
+      ) {
+        continue;
+      }
+      const metres = distanceMetres(
+        { lat: viewer.lat, lon: viewer.lon },
+        { lat: player.lat, lon: player.lon }
+      );
+      if (nearestHunter === null || metres < nearestHunterMetres) {
+        nearestHunter = player;
+        nearestHunterMetres = metres;
+      }
     }
+    const alert = this._proximityAlert(viewer, nearestHunter, nearestHunterMetres, now);
 
     const events = this.events
       .filter((event) => event.seq > sinceSeq)
@@ -1022,8 +1071,85 @@ export class Session {
       },
       players,
       events,
+      alert,
       awards: this._awards(),
     };
+  }
+
+  /**
+   * Builds the warning the hunted see. `hunterNear` stays true for as long as a hunter is inside
+   * the warning radius so a HUD can hold a warning up. `issuedCount` rises only when a new
+   * warning is due, which is the value a client watches so that one warning fires one
+   * notification rather than one per sync.
+   */
+  _proximityAlert(viewer, hunter, metres, now) {
+    const alert = {
+      hunterNear: false,
+      distanceMetres: 0,
+      hunterName: "",
+      issuedCount: viewer.proximityAlerts ?? 0,
+      issuedAtSeconds: 0,
+    };
+    if (!hunter || metres > PROXIMITY.AlertMetres) {
+      return alert;
+    }
+    alert.hunterNear = true;
+    alert.distanceMetres = Math.round(metres);
+    alert.hunterName = hunter.name;
+    const last = viewer.lastProximityAlertAt ?? 0;
+    if (now - last >= PROXIMITY.CooldownMs) {
+      viewer.lastProximityAlertAt = now;
+      viewer.proximityAlerts = alert.issuedCount + 1;
+      alert.issuedCount = viewer.proximityAlerts;
+      alert.issuedAtSeconds = Math.round(this.elapsedSeconds(now));
+      // The transport turns these into push notifications once the sync has been answered.
+      this.alertQueue.push({
+        playerId: viewer.id,
+        playerName: viewer.name,
+        hunterName: hunter.name,
+        distanceMetres: alert.distanceMetres,
+        at: now,
+      });
+      if (this.alertQueue.length > 500) {
+        this.alertQueue.splice(0, this.alertQueue.length - 500);
+      }
+    }
+    return alert;
+  }
+
+  /** Warnings raised since the last call. Delivery never blocks a hunt. */
+  drainAlerts() {
+    if (this.alertQueue.length === 0) {
+      return [];
+    }
+    const alerts = this.alertQueue;
+    this.alertQueue = [];
+    return alerts;
+  }
+
+  /**
+   * Remembers where to push warnings for one player. A browser hands out a fresh endpoint per
+   * subscription, so a device that subscribes twice simply replaces its old one.
+   */
+  setPushSubscription(player, subscription, now) {
+    player.pushSubscription = subscription;
+    player.pushSubscribedAt = now;
+    return subscription;
+  }
+
+  forgetPushSubscription(playerId) {
+    const player = this.players.get(playerId);
+    if (!player || !player.pushSubscription) {
+      return false;
+    }
+    player.pushSubscription = null;
+    player.pushSubscribedAt = 0;
+    return true;
+  }
+
+  pushSubscriptionFor(playerId) {
+    const player = this.players.get(playerId);
+    return player?.pushSubscription ?? null;
   }
 
   /**
@@ -1195,6 +1321,8 @@ export class Session {
         lastPositionBroadcastAt: 0,
         lastPublishedLat: null,
         lastPublishedLon: null,
+        lastProximityAlertAt: 0,
+        proximityAlerts: 0,
         ...player,
       });
     }

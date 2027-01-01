@@ -164,3 +164,35 @@ export function invitedCode(search) {
   const code = normaliseCode(new URLSearchParams(search || "").get("code"));
   return isCompleteCode(code) ? code : "";
 }
+
+/**
+ * The warning a hunted player should see, built from the server's alert. Returns an empty string
+ * when no hunter is close, so callers can hide the banner by testing the text rather than
+ * reaching into the alert shape themselves.
+ */
+export function alertDetail(alert) {
+  if (!alert || !alert.hunterNear) {
+    return "";
+  }
+  const metres = Math.max(0, Math.round(Number(alert.distanceMetres) || 0));
+  const name = typeof alert.hunterName === "string" ? alert.hunterName.trim() : "";
+  return name ? name + " is " + metres + " m away." : "A zombie is " + metres + " m away.";
+}
+
+/** The one-line warning: the headline the brief asks for, then who is close and how close. */
+export function alertText(alert) {
+  const detail = alertDetail(alert);
+  return detail ? "A zombie is nearby! " + detail : "";
+}
+
+/**
+ * True when the snapshot carries an alert the player has not been told about yet. The server
+ * counts warnings, so a repeated sync of the same warning stays quiet.
+ */
+export function isNewAlert(alert, lastIssuedCount) {
+  if (!alert || !alert.hunterNear) {
+    return false;
+  }
+  const issued = Number(alert.issuedCount) || 0;
+  return issued > (Number(lastIssuedCount) || 0);
+}

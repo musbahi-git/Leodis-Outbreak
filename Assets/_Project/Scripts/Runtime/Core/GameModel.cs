@@ -88,6 +88,24 @@ namespace LeodisOutbreak.Core
         /// <summary>Comma-separated runners still free when time ran out.</summary>
         public string SurvivorNames = string.Empty;
 
+        /// <summary>
+        /// True while the server has measured a hunter inside the warning radius of this player.
+        /// Only the hunted ever see it set; the warning is worked out on the server.
+        /// </summary>
+        public bool HunterNear;
+
+        /// <summary>Metres to the nearest hunter, rounded, when <see cref="HunterNear"/> is true.</summary>
+        public int HunterDistanceMetres;
+
+        /// <summary>Name of the nearest hunter, empty when nobody is near.</summary>
+        public string HunterName = string.Empty;
+
+        /// <summary>
+        /// Rises once per warning the server issues. Repeated syncs of the same warning keep the
+        /// same count, so a client can tell a fresh warning from a standing one.
+        /// </summary>
+        public int AlertIssuedCount;
+
         /// <summary>Half extent of the square play area in metres, centred on the origin.</summary>
         public float AreaHalfExtentMetres;
 

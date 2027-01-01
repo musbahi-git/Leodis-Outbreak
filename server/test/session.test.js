@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { OUTCOME, PHASE, PLAYER_STATE, ROLE, Session, SessionError } from "../src/session.js";
+import { OUTCOME, PHASE, PLAYER_STATE, PROXIMITY, ROLE, Session, SessionError } from "../src/session.js";
 
 const CENTRE = { lat: 53.81083, lon: -1.56111 };
 const T0 = Date.UTC(2027, 0, 1, 12, 0, 0);
@@ -442,4 +442,73 @@ test("roleOf helper sees the assigned role", () => {
   const { a } = joinTwo(session);
   session.start({ now: T0, rng: () => 0 });
   assert.ok([ROLE.Runner, ROLE.Hunter].includes(roleOf(session, a.player.id)));
+});
+
+/** Three players, one hunter, positions set so distances are easy to reason about. */
+function huntWithPositions(hunterMetres, runnerMetres, atMs = 0) {
+  const session = makeSession();
+  joinTwo(session);
+  session.join({ name: "Tom", now: T0 });
+  session.start({ now: T0, rng: () => 0.5 });
+  const players = [...session.players.values()];
+  const hunter = players.find((p) => p.role === ROLE.Hunter);
+  const runner = players.find((p) => p.role === ROLE.Runner);
+  session.updatePosition({ player: hunter, ...north(hunterMetres), accuracy: 5, now: T0 + atMs });
+  session.updatePosition({ player: runner, ...north(runnerMetres), accuracy: 5, now: T0 + atMs });
+  return { session, hunter, runner };
+}
+
+test("a nearby hunter raises one warning per cooldown for the hunted", () => {
+  const { session, hunter, runner } = huntWithPositions(0, 40);
+
+  const first = session.snapshotFor({ playerId: runner.id, now: T0 + 1000 });
+  assert.equal(first.alert.hunterNear, true);
+  assert.ok(
+    Math.abs(first.alert.distanceMetres - 40) <= 2,
+    `expected about 40 m, got ${first.alert.distanceMetres}`
+  );
+  assert.equal(first.alert.hunterName, hunter.name);
+  assert.equal(first.alert.issuedCount, 1);
+
+  const again = session.snapshotFor({ playerId: runner.id, now: T0 + 2000 });
+  assert.equal(again.alert.hunterNear, true);
+  assert.equal(again.alert.issuedCount, 1, "the cooldown holds the second warning back");
+
+  // A hunter who stopped reporting goes stale, so refresh the fix before the next warning.
+  const laterAt = T0 + 1000 + PROXIMITY.CooldownMs;
+  session.updatePosition({ player: hunter, ...north(0), accuracy: 5, now: laterAt });
+  const later = session.snapshotFor({ playerId: runner.id, now: laterAt });
+  assert.equal(later.alert.hunterNear, true);
+  assert.equal(later.alert.issuedCount, 2);
+  assert.ok(later.alert.issuedAtSeconds >= 31);
+});
+
+test("hunters are never warned and a distant hunter is not nearby", () => {
+  const { session, hunter, runner } = huntWithPositions(0, 200);
+
+  const hunterView = session.snapshotFor({ playerId: hunter.id, now: T0 + 1000 });
+  assert.equal(hunterView.alert.hunterNear, false);
+  assert.equal(hunterView.alert.issuedCount, 0);
+
+  const runnerView = session.snapshotFor({ playerId: runner.id, now: T0 + 1000 });
+  assert.equal(runnerView.alert.hunterNear, false);
+  assert.equal(runnerView.alert.distanceMetres, 0);
+  assert.equal(runnerView.alert.issuedCount, 0);
+});
+
+test("a stale hunter fix cannot raise a warning", () => {
+  const { session, runner } = huntWithPositions(0, 40);
+  const staleAt = T0 + (session.config.stalePositionSeconds + 5) * 1000;
+  const view = session.snapshotFor({ playerId: runner.id, now: staleAt });
+  assert.equal(view.alert.hunterNear, false);
+  assert.equal(view.alert.issuedCount, 0);
+});
+
+test("a caught runner stops being warned", () => {
+  const { session, hunter, runner } = huntWithPositions(0, 5);
+  session.updatePosition({ player: hunter, ...north(0), accuracy: 2, now: T0 + 1000 });
+  const tagged = session.tag({ player: hunter, targetId: runner.id, now: T0 + 1000 });
+  assert.equal(tagged.ok, true);
+  const view = session.snapshotFor({ playerId: runner.id, now: T0 + 1500 });
+  assert.equal(view.alert.hunterNear, false);
 });

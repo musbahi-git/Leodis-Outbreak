@@ -48,6 +48,11 @@ namespace LeodisOutbreak.Demo
 
         private const int MaxEvents = 6;
 
+        // Kept in step with the server's PROXIMITY settings so the demo warns at the same range
+        // and no more often than a live session does.
+        private const float ProximityAlertMetres = 60f;
+        private const float ProximityCooldownSeconds = 30f;
+
         // The demo is set on Woodhouse Moor. These are real coordinates, used only to place the
         // synthetic players on the real map; the players themselves remain clearly a demo.
         private const double DemoAreaLatitude = 53.8111;
@@ -59,6 +64,8 @@ namespace LeodisOutbreak.Demo
         private Random _random = new Random();
         private float _elapsed;
         private float _nextRevealAt;
+        private float _lastProximityAlertAt;
+        private int _proximityAlerts;
 
         public event Action<SessionView> ViewChanged;
 
@@ -70,6 +77,8 @@ namespace LeodisOutbreak.Demo
             _random = _config.RandomSeed == 0 ? new Random() : new Random(_config.RandomSeed);
             _players.Clear();
             _elapsed = 0f;
+            _lastProximityAlertAt = -ProximityCooldownSeconds;
+            _proximityAlerts = 0;
             _nextRevealAt = _config.RevealIntervalSeconds;
 
             float half = _config.AreaHalfExtentMetres;
@@ -108,6 +117,10 @@ namespace LeodisOutbreak.Demo
             _view.BestZombieCaptures = 0;
             _view.LastSurvivorName = string.Empty;
             _view.SurvivorNames = string.Empty;
+            _view.HunterNear = false;
+            _view.HunterDistanceMetres = 0;
+            _view.HunterName = string.Empty;
+            _view.AlertIssuedCount = 0;
             _view.AreaHalfExtentMetres = half;
             _view.AreaCentreLatitude = DemoAreaLatitude;
             _view.AreaCentreLongitude = DemoAreaLongitude;
@@ -155,6 +168,13 @@ namespace LeodisOutbreak.Demo
             _view.BestZombieCaptures = 0;
             _view.LastSurvivorName = string.Empty;
             _view.SurvivorNames = string.Empty;
+            _view.HunterNear = false;
+            _view.HunterDistanceMetres = 0;
+            _view.HunterName = string.Empty;
+            _view.AlertIssuedCount = 0;
+            _players.Clear();
+            _lastProximityAlertAt = -ProximityCooldownSeconds;
+            _proximityAlerts = 0;
             _view.Players.Clear();
             _view.RecentEvents.Clear();
             RaiseViewChanged();
@@ -500,6 +520,66 @@ namespace LeodisOutbreak.Demo
                 }
 
                 _view.Players.Add(pv);
+            }
+
+            ApplyProximityAlert();
+        }
+
+        /// <summary>
+        /// Mirrors the server's warning: a hunted local runner is told about the nearest hunter
+        /// inside 60 m, counted at most once every 30 s. Distances come from true positions, so
+        /// the map never has to expose a hunter early to make the warning honest.
+        /// </summary>
+        private void ApplyProximityAlert()
+        {
+            // Match the server, which always reports the running total so a client can spot a
+            // warning it has not seen yet.
+            _view.AlertIssuedCount = _proximityAlerts;
+            _view.HunterNear = false;
+            _view.HunterDistanceMetres = 0;
+            _view.HunterName = string.Empty;
+
+            if (_view.Phase != SessionPhase.Running)
+            {
+                return;
+            }
+
+            SimPlayer viewer = null;
+            for (int i = 0; i < _players.Count; i++)
+            {
+                if (_players[i].IsLocal)
+                {
+                    viewer = _players[i];
+                    break;
+                }
+            }
+
+            if (viewer == null || viewer.Role != PlayerRole.Runner || viewer.Captured)
+            {
+                return;
+            }
+
+            SimPlayer hunter = Nearest(viewer.TruePosition, PlayerRole.Hunter, true);
+            if (hunter == null)
+            {
+                return;
+            }
+
+            float metres = (hunter.TruePosition - viewer.TruePosition).magnitude;
+            if (metres > ProximityAlertMetres)
+            {
+                return;
+            }
+
+            _view.HunterNear = true;
+            _view.HunterDistanceMetres = Mathf.RoundToInt(metres);
+            _view.HunterName = hunter.Name;
+
+            if (_elapsed - _lastProximityAlertAt >= ProximityCooldownSeconds)
+            {
+                _lastProximityAlertAt = _elapsed;
+                _proximityAlerts++;
+                _view.AlertIssuedCount = _proximityAlerts;
             }
         }
 

@@ -49,6 +49,7 @@ namespace LeodisOutbreak
         private bool _cueStateInitialised;
         private int _lastRevealsPublished;
         private bool _lastCaptured;
+        private int _lastAlertIssuedCount;
         private float _capturedAtSeconds = -1f;
         private float _revealFlashUntil;
 
@@ -138,6 +139,7 @@ namespace LeodisOutbreak
         private Label _hudRole;
         private Label _hudDemo;
         private Label _hudBrief;
+        private Label _hudAlert;
         private Label _gpsStatus;
         private Button _gpsHelpButton;
         private string _gpsText;
@@ -306,6 +308,7 @@ namespace LeodisOutbreak
             _hudRole = _root.Q<Label>("hud-role");
             _hudDemo = _root.Q<Label>("hud-demo");
             _hudBrief = _root.Q<Label>("hud-brief");
+            _hudAlert = _root.Q<Label>("hud-alert");
             _gpsStatus = _root.Q<Label>("gps-status");
             _gpsHelpButton = _root.Q<Button>("gps-help-button");
             _hudTimer = _root.Q<Label>("hud-timer");
@@ -1649,6 +1652,7 @@ namespace LeodisOutbreak
                 _cueStateInitialised = true;
                 _lastRevealsPublished = view.RevealsPublished;
                 _lastCaptured = captured;
+                _lastAlertIssuedCount = view.AlertIssuedCount;
                 return;
             }
 
@@ -1666,9 +1670,15 @@ namespace LeodisOutbreak
                 HapticFeedback.Pulse();
                 FlashRevealStat();
             }
+            else if (view.AlertIssuedCount > _lastAlertIssuedCount)
+            {
+                // A fresh warning from the server: one pulse, like the other cues.
+                HapticFeedback.Pulse();
+            }
 
             _lastRevealsPublished = view.RevealsPublished;
             _lastCaptured = captured;
+            _lastAlertIssuedCount = view.AlertIssuedCount;
         }
 
         /// <summary>Highlights the reveal stat so a new reveal is noticed at a glance.</summary>
@@ -2003,6 +2013,13 @@ namespace LeodisOutbreak
             if (_hudBrief != null)
             {
                 _hudBrief.text = SessionPresentation.RoleBrief(view);
+            }
+
+            if (_hudAlert != null)
+            {
+                string alert = SessionPresentation.AlertText(view);
+                _hudAlert.text = alert;
+                _hudAlert.EnableInClassList("hud__alert--hidden", alert.Length == 0);
             }
 
             if (_hudPhase != null)

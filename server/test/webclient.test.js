@@ -13,6 +13,9 @@ import { toLocalMetres as serverToLocalMetres } from "../src/geo.js";
 import { createHandler } from "../src/http.js";
 import { SessionStore } from "../src/store.js";
 import {
+  alertDetail,
+  alertText,
+  isNewAlert,
   awardLines,
   describePosition,
   formatClock,
@@ -647,4 +650,26 @@ test("the Leeds route is real road geometry inside the city", () => {
     assert.ok(lat > 53.788 && lat < 53.814, `route latitude ${lat} is in Leeds`);
     assert.ok(lon > -1.578 && lon < -1.532, `route longitude ${lon} is in Leeds`);
   }
+});
+
+test("the hunter warning names who is close and how close", () => {
+  assert.equal(alertText(null), "");
+  assert.equal(alertText({ hunterNear: false, distanceMetres: 5 }), "");
+  assert.equal(alertDetail({ hunterNear: false }), "");
+
+  const close = { hunterNear: true, hunterName: "Sara", distanceMetres: 41.6, issuedCount: 1 };
+  assert.equal(alertDetail(close), "Sara is 42 m away.");
+  assert.equal(alertText(close), "A zombie is nearby! Sara is 42 m away.");
+
+  const nameless = { hunterNear: true, hunterName: "", distanceMetres: 9 };
+  assert.equal(alertText(nameless), "A zombie is nearby! A zombie is 9 m away.");
+});
+
+test("only a warning the player has not seen counts as new", () => {
+  assert.equal(isNewAlert(null, 0), false);
+  assert.equal(isNewAlert({ hunterNear: false, issuedCount: 3 }, 0), false);
+  assert.equal(isNewAlert({ hunterNear: true, issuedCount: 1 }, 0), true);
+  assert.equal(isNewAlert({ hunterNear: true, issuedCount: 1 }, 1), false);
+  assert.equal(isNewAlert({ hunterNear: true, issuedCount: 2 }, 1), true);
+  assert.equal(isNewAlert({ hunterNear: true, issuedCount: 2 }, "not a number"), true);
 });

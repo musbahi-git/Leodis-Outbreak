@@ -74,6 +74,7 @@ namespace LeodisOutbreak.EditorTools
             CheckLabels();
             CheckScreenSleepPolicy();
             CheckRoleBrief();
+            CheckAlertText();
             CheckRoster();
             CheckGeoMath();
             CheckLeedsMapData();
@@ -210,6 +211,33 @@ namespace LeodisOutbreak.EditorTools
 
             SessionView spectating = RunningView(PlayerRole.Runner, false, false);
             Equal("Watching this session.", SessionPresentation.RoleBrief(spectating), "no local player means watching");
+        }
+
+        private static void CheckAlertText()
+        {
+            SessionView calm = RunningView(PlayerRole.Runner, false, true);
+            Equal(string.Empty, SessionPresentation.AlertText(calm), "no warning unless the server says a hunter is near");
+            Equal(string.Empty, SessionPresentation.AlertText(null), "no view means no warning");
+
+            var near = new SessionView
+            {
+                Phase = SessionPhase.Running,
+                HunterNear = true,
+                HunterDistanceMetres = 42,
+                HunterName = "Parkinson"
+            };
+            Equal("A zombie is nearby! Parkinson is 42 m away.", SessionPresentation.AlertText(near), "the warning names the hunter and the distance");
+
+            near.HunterName = string.Empty;
+            Equal("A zombie is nearby! A zombie is 18 m away.", SessionPresentation.AlertText(new SessionView
+            {
+                Phase = SessionPhase.Running,
+                HunterNear = true,
+                HunterDistanceMetres = 18
+            }), "an unnamed hunter still gets a distance");
+
+            near.HunterNear = false;
+            Equal(string.Empty, SessionPresentation.AlertText(near), "the warning clears as soon as the hunter is out of range");
         }
 
         private static void CheckRoster()

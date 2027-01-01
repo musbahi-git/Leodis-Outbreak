@@ -130,6 +130,16 @@ namespace LeodisOutbreak.Net
     }
 
     [Serializable]
+    public sealed class AlertDto
+    {
+        public bool hunterNear;
+        public int distanceMetres;
+        public string hunterName;
+        public int issuedCount;
+        public int issuedAtSeconds;
+    }
+
+    [Serializable]
     public sealed class SnapshotDto
     {
         public int seq;
@@ -144,6 +154,7 @@ namespace LeodisOutbreak.Net
         public SessionConfigDto config;
         public YouDto you;
         public AwardsDto awards;
+        public AlertDto alert;
         public List<PlayerDto> players = new List<PlayerDto>();
         public List<EventDto> events = new List<EventDto>();
     }

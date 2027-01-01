@@ -10,6 +10,8 @@ import { AdminAuth } from "./admin.js";
 import { DEFAULT_ADMIN_CODE } from "./config.js";
 import { MAX_PLAYERS, PHASE, SessionError } from "./session.js";
 import { isValidSessionCode } from "./tokens.js";
+import { createPushDelivery } from "./pushalerts.js";
+import { validateSubscription } from "./webpush.js";
 
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_WAIT_MS = 25000;
@@ -37,6 +39,9 @@ const STATIC_FILES = new Map([
   ["/play/vendor/maplibre-gl.js", ["public/vendor/maplibre-gl.js", "text/javascript; charset=utf-8"]],
   ["/play/vendor/maplibre-gl.css", ["public/vendor/maplibre-gl.css", "text/css; charset=utf-8"]],
   ["/play/vendor/maplibre-gl.LICENSE.txt", ["public/vendor/maplibre-gl.LICENSE.txt", "text/plain; charset=utf-8"]],
+  // The service worker has to sit at the root to control /play itself, which is the URL players
+  // are given. It shows the alerts the page asks for and opens the game when one is tapped.
+  ["/sw.js", ["public/sw.js", "text/javascript; charset=utf-8"]],
 ]);
 
 async function sendFile(res, relativePath, contentType) {
@@ -164,14 +169,22 @@ function statusPage({ sessions, now }) {
  * @param {() => number} [options.now]
  * @param {(level: string, message: string, meta?: object) => void} [options.log]
  * @param {import("./admin.js").AdminAuth} [options.admin]
+ * @param {{vapid: {publicKey: string, privateKey: string}|null, subject: string}} [options.push]
  */
 export function createHandler({
   store,
   now = Date.now,
   log = () => {},
   admin = new AdminAuth({ code: DEFAULT_ADMIN_CODE, now }),
+  push = { vapid: null, subject: "", fetchImpl: undefined },
 }) {
   const startedAt = now();
+  const deliverProximityAlerts = createPushDelivery({
+    vapid: push.vapid,
+    subject: push.subject,
+    fetchImpl: push.fetchImpl,
+    log,
+  });
 
   function requireAdmin(req) {
     const token = requireBearer(req);
@@ -427,6 +440,59 @@ export function createHandler({
       throw new SessionError(405, "method_not_allowed", `Cannot ${method} ${path}.`);
     }
 
+    // GET /v1/push/key: the public half of the key that signs alert deliveries. Public by
+    // design - a browser needs it before it can subscribe, and it proves nothing secret.
+    if (method === "GET" && path === "/v1/push/key") {
+      sendJson(res, 200, {
+        ok: true,
+        enabled: Boolean(push.vapid),
+        publicKey: push.vapid ? push.vapid.publicKey : "",
+        subject: push.subject ?? "",
+      });
+      return;
+    }
+
+    if (
+      method === "POST" &&
+      (path === "/v1/push/subscribe" || path === "/v1/push/unsubscribe")
+    ) {
+      const token = requireBearer(req);
+      const body = await readBody(req);
+      const code = typeof body.code === "string" ? body.code.toUpperCase() : "";
+      if (!isValidSessionCode(code)) {
+        throw new SessionError(400, "invalid_code", "Send the six-character session code.");
+      }
+      const session = store.require(code);
+      const player = session.authenticatePlayer(token);
+      if (!player) {
+        throw new SessionError(401, "invalid_token", "That player token is not valid for this session.");
+      }
+
+      if (path === "/v1/push/unsubscribe") {
+        session.forgetPushSubscription(player.id);
+        sendJson(res, 200, { ok: true, subscribed: false });
+        return;
+      }
+
+      if (!push.vapid) {
+        throw new SessionError(
+          503,
+          "push_unavailable",
+          "Push alerts are not configured on this server."
+        );
+      }
+      let subscription;
+      try {
+        subscription = validateSubscription(body.subscription);
+      } catch (error) {
+        throw new SessionError(400, "invalid_subscription", error.message);
+      }
+      session.setPushSubscription(player, subscription, now());
+      log("info", "Push subscription stored", { code: session.code, player: player.id });
+      sendJson(res, 200, { ok: true, subscribed: true });
+      return;
+    }
+
     // POST /v1/sync — the per-player game loop call. Long-polls when nothing has changed.
     if (method === "POST" && path === "/v1/sync") {
       const token = requireBearer(req);
@@ -515,6 +581,8 @@ export function createHandler({
         },
         snapshot: session.snapshotFor({ playerId: player.id, sinceSeq, now: viewNow }),
       });
+      // The answer is already on its way; warnings raised while building it go out as push.
+      deliverProximityAlerts(session);
       return;
     }
 

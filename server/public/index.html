@@ -172,6 +172,17 @@
   #game-timer { font-variant-numeric: tabular-nums; font-size: 26px; font-weight: 700; }
   #game-timer.urgent { color: var(--hunter); }
   #game-role { margin: 0; color: var(--muted); }
+  .alert {
+    margin: 8px 0 0;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(255, 91, 110, 0.18);
+    border: 1px solid rgba(255, 91, 110, 0.7);
+    color: #ffe6ea;
+  }
+  .alert strong { display: block; font-size: 16px; }
+  .alert span { display: block; color: #ffd0d8; }
+  .alert-enable { margin-top: 8px; }
 
   #map-shell { position: relative; margin: 4px -2px 0; }
   #map {
@@ -362,6 +373,11 @@
       <span id="game-timer">0:00</span>
     </div>
     <p id="game-role">You are a runner</p>
+    <div class="alert hidden" id="game-alert" role="status" aria-live="assertive">
+      <strong>A zombie is nearby!</strong>
+      <span id="game-alert-detail"></span>
+    </div>
+    <button id="alert-enable" class="map-button alert-enable hidden" type="button">Enable alerts</button>
     <div id="map-shell">
       <div id="map" role="img" aria-label="3D map of Leeds with the hunt route and play area"></div>
       <p class="map-loading" id="map-loading">Loading the Leeds 3D map...</p>

@@ -71,6 +71,24 @@ namespace LeodisOutbreak.Core
         }
 
         /// <summary>
+        /// The warning a hunted runner sees when the server has measured a hunter close by. Empty
+        /// when nobody is near, so a caller can hide the banner by testing the text.
+        /// </summary>
+        public static string AlertText(SessionView view)
+        {
+            if (view == null || !view.HunterNear)
+            {
+                return string.Empty;
+            }
+
+            int metres = Math.Max(0, view.HunterDistanceMetres);
+            string who = string.IsNullOrEmpty(view.HunterName)
+                ? "A zombie is " + metres + " m away."
+                : view.HunterName + " is " + metres + " m away.";
+            return "A zombie is nearby! " + who;
+        }
+
+        /// <summary>
         /// Second line of the capture banner: what being caught changed, in the present tense.
         /// Empty when the player has not been caught, so the banner can never claim otherwise.
         /// </summary>

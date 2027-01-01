@@ -88,6 +88,7 @@
             </ui:VisualElement>
 
             <ui:Label name="hud-brief" text="" class="hud__brief" />
+            <ui:Label name="hud-alert" text="" class="hud__alert hud__alert--hidden" />
             <ui:VisualElement class="hud__gps-row">
                 <ui:Label name="gps-status" text="" class="hud__gps" />
                 <ui:Button name="gps-help-button" text="Fix location" class="button button--link hud__gps-help hud__gps-help--hidden" />

@@ -632,6 +632,21 @@
     margin-bottom: 20px;
 }
 
+/* Only the server can raise this, and only while a hunter is genuinely close. */
+.hud__alert {
+    font-size: 26px;
+    color: var(--color-text);
+    background-color: var(--color-hunter);
+    border-radius: 12px;
+    padding: 14px 18px;
+    white-space: normal;
+    margin-bottom: 20px;
+}
+
+.hud__alert--hidden {
+    display: none;
+}
+
 /* ---------- how to play ---------- */
 
 .screen--help {

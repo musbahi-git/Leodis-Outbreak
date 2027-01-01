@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { AdminAuth } from "./admin.js";
 import { loadEnv } from "./config.js";
 import { createHandler } from "./http.js";
+import { loadVapidKeys } from "./pushkeys.js";
 import { SessionStore } from "./store.js";
 
 const LEVELS = { debug: 10, info: 20, warn: 30, error: 40 };
@@ -36,8 +37,15 @@ async function main() {
     log("warn", "ADMIN_CODE is not set, so the default admin passcode is in use. Set it for a real event.");
   }
 
+  const push = loadVapidKeys({ log });
+
   const server = createServer(
-    createHandler({ store, log, admin: new AdminAuth({ code: env.adminCode }) })
+    createHandler({
+      store,
+      log,
+      admin: new AdminAuth({ code: env.adminCode }),
+      push,
+    })
   );
 
   // Long-poll requests are held open deliberately, so keep the socket alive long enough.
