@@ -5,103 +5,370 @@ using UnityEngine.UIElements;
 
 namespace LeodisOutbreak.UI
 {
-    // Main Woodhouse Moor only. Hand-authored schematic, not surveyed geometry.
-    // Context: https://www.headingleyleeds.com/parks-woodhouse-moor
-    // Demo positions are synthetic; this drawing is NOT a GPS or elimination boundary.
+    /// <summary>
+    /// A vector map of real Leeds. The route and landmarks are verified OpenStreetMap data
+    /// baked into <see cref="LeedsMapData"/>; there are no tiles and no network calls. Players
+    /// are placed from their real reported coordinates, never from an invented position.
+    /// </summary>
     public sealed class RadarView : VisualElement
     {
         public static readonly Color BackgroundColor = new Color(.07f,.10f,.15f,1);
-        public static readonly Color GridColor = new Color(1,1,1,.06f);
         public static readonly Color BoundaryColor = new Color(.90f,.92f,.95f,.35f);
         public static readonly Color HunterColor = new Color(.86f,.17f,.24f,1);
         public static readonly Color RunnerColor = new Color(.99f,.78f,.25f,1);
         public static readonly Color LocalColor = new Color(.52f,.86f,1,1);
-        public static readonly Color CapturedColor = new Color(.6f,.6f,.6f,.8f);
+
+        private static readonly Color AreaFillColor = new Color(.30f,.88f,.55f,.10f);
+        private static readonly Color AreaStrokeColor = new Color(.66f,.95f,.78f,.70f);
+        private static readonly Color RouteCasingColor = new Color(.02f,.04f,.06f,.88f);
+        private static readonly Color RouteColor = new Color(.86f,.78f,.61f,.92f);
+        private static readonly Color LabelColor = new Color(.90f,.93f,.97f,.96f);
+        private static readonly Color LabelBackground = new Color(.03f,.06f,.10f,.74f);
+
+        private const float MapPadding = 14f;
+        private const float LabelBoundsTop = 30f;
+        private const float LabelBoundsBottom = 48f;
+        private const float LabelBoundsSide = 10f;
+
         private readonly List<PlayerView> _players = new List<PlayerView>();
-        private float _halfExtent=250, _elapsed, _revealInterval=20;
-        // Normalised illustrative perimeter and five avenues meeting at the centre.
-        private static readonly float[] Perimeter={.12f,.18f,.40f,.09f,.90f,.60f,.80f,.90f,.13f,.78f,.12f,.18f};
-        private static readonly float[][] Paths={
-            new float[]{.14f,.20f,.48f,.48f,.86f,.61f},
-            new float[]{.40f,.12f,.48f,.48f,.78f,.87f},
-            new float[]{.48f,.48f,.16f,.76f}
-        };
+        private readonly List<Label> _landmarkLabels = new List<Label>();
+        private readonly List<string> _landmarkNames = new List<string>();
+        private readonly List<Vector2> _landmarkAnchors = new List<Vector2>();
+        private readonly List<Rect> _landmarkBoxes = new List<Rect>();
+        private readonly Label _caption;
+
+        private float _elapsed;
+        private float _revealInterval = 20f;
+        private bool _hasArea;
+        private double _areaLatitude;
+        private double _areaLongitude;
+        private float _areaRadiusMetres;
+
         public RadarView()
         {
-            AddToClassList("radar"); style.backgroundColor=BackgroundColor;
-            generateVisualContent+=Draw;
-            var caption=new Label("WOODHOUSE MOOR / SCHEMATIC");
-            caption.pickingMode=PickingMode.Ignore; caption.style.position=Position.Absolute;
-            caption.style.left=12; caption.style.top=8; caption.style.fontSize=9;
-            caption.style.color=BoundaryColor; Add(caption);
+            AddToClassList("radar");
+            style.backgroundColor = BackgroundColor;
+            generateVisualContent += DrawMap;
+
+            for (int i = 0; i < LeedsMapData.Landmarks.Length; i++)
+            {
+                LeedsLandmark landmark = LeedsMapData.Landmarks[i];
+                var label = new Label(landmark.ShortName);
+                label.pickingMode = PickingMode.Ignore;
+                label.style.position = Position.Absolute;
+                label.style.display = DisplayStyle.None;
+                label.style.fontSize = 9;
+                label.style.color = LabelColor;
+                label.style.backgroundColor = LabelBackground;
+                label.style.paddingLeft = 4;
+                label.style.paddingRight = 4;
+                label.style.paddingTop = 1;
+                label.style.paddingBottom = 1;
+                label.style.borderTopLeftRadius = 3;
+                label.style.borderTopRightRadius = 3;
+                label.style.borderBottomLeftRadius = 3;
+                label.style.borderBottomRightRadius = 3;
+                label.style.whiteSpace = WhiteSpace.NoWrap;
+                label.tooltip = landmark.Name + " Â· " + landmark.ElevationMetres + " m";
+                Add(label);
+                _landmarkLabels.Add(label);
+                _landmarkNames.Add(landmark.ShortName);
+            }
+
+            _caption = new Label("LEEDS / VECTOR MAP");
+            _caption.pickingMode = PickingMode.Ignore;
+            _caption.style.position = Position.Absolute;
+            _caption.style.left = 12;
+            _caption.style.top = 8;
+            _caption.style.fontSize = 9;
+            _caption.style.color = BoundaryColor;
+            Add(_caption);
+
+            var attribution = new Label("Â© OPENSTREETMAP CONTRIBUTORS");
+            attribution.pickingMode = PickingMode.Ignore;
+            attribution.style.position = Position.Absolute;
+            attribution.style.left = 12;
+            attribution.style.bottom = 8;
+            attribution.style.fontSize = 7;
+            attribution.style.color = new Color(1f, 1f, 1f, .28f);
+            Add(attribution);
+
+            RegisterCallback<GeometryChangedEvent>(OnGeometryChanged);
         }
-        public void SetView(SessionView view,float revealIntervalSeconds)
+
+        public void SetView(SessionView view, float revealIntervalSeconds)
         {
             _players.Clear();
-            if(view!=null) { _players.AddRange(view.Players); _halfExtent=Mathf.Max(1,view.AreaHalfExtentMetres); _elapsed=view.ElapsedSeconds; }
-            _revealInterval=Mathf.Max(1,revealIntervalSeconds); MarkDirtyRepaint();
-        }
-        private static void Trace(Painter2D p,Vector2 origin,float size,float[] points)
-        {
-            p.BeginPath(); p.MoveTo(origin+new Vector2(points[0],points[1])*size);
-            for(int i=2;i<points.Length;i+=2) p.LineTo(origin+new Vector2(points[i],points[i+1])*size);
-        }
-        private void Draw(MeshGenerationContext context)
-        {
-            Rect rect=contentRect; if(rect.width<4||rect.height<4) return;
-            Painter2D p=context.painter2D; float size=Mathf.Max(1,Mathf.Min(rect.width,rect.height)-24);
-            Vector2 centre=rect.center, origin=centre-Vector2.one*size*.5f;
-            Trace(p,origin,size,Perimeter); p.ClosePath();
-            p.fillColor=new Color(.12f,.24f,.20f,.55f); p.Fill();
-            p.strokeColor=BoundaryColor; p.lineWidth=2; Trace(p,origin,size,Perimeter); p.Stroke();
-            // Schematic paths, with paired tree avenues rather than city streets.
-            foreach(var path in Paths)
+            _hasArea = false;
+            if (view != null)
             {
-                p.strokeColor=GridColor; p.lineWidth=7; Trace(p,origin,size,path); p.Stroke();
-                p.strokeColor=new Color(.76f,.83f,.79f,.55f); p.lineWidth=1.5f; Trace(p,origin,size,path); p.Stroke();
-                for(int j=2;j<path.Length;j+=2)
+                _players.AddRange(view.Players);
+                _elapsed = view.ElapsedSeconds;
+                _hasArea = view.HasAreaCentre;
+                _areaLatitude = view.AreaCentreLatitude;
+                _areaLongitude = view.AreaCentreLongitude;
+                _areaRadiusMetres = Mathf.Max(1f, view.AreaHalfExtentMetres);
+            }
+
+            _revealInterval = Mathf.Max(1f, revealIntervalSeconds);
+            _caption.text = _hasArea ? "LEEDS / VECTOR MAP" : "LEEDS / VECTOR MAP Â· NO PLAY AREA";
+            MarkDirtyRepaint();
+        }
+
+        private void OnGeometryChanged(GeometryChangedEvent change)
+        {
+            LayoutLandmarkLabels();
+        }
+
+        private void LayoutLandmarkLabels()
+        {
+            Rect rect = contentRect;
+            if (rect.width < 40f || rect.height < 40f)
+            {
+                HideAllLandmarkLabels();
+                return;
+            }
+
+            float scale = LeedsMapProjection.Scale(rect, MapPadding);
+            if (scale <= 0f)
+            {
+                HideAllLandmarkLabels();
+                return;
+            }
+
+            _landmarkAnchors.Clear();
+            for (int i = 0; i < LeedsMapData.Landmarks.Length; i++)
+            {
+                LeedsLandmark landmark = LeedsMapData.Landmarks[i];
+                _landmarkAnchors.Add(LeedsMapProjection.ProjectAtScale(
+                    landmark.Latitude, landmark.Longitude, rect, scale));
+            }
+
+            var labelBounds = new Rect(
+                rect.xMin + LabelBoundsSide,
+                rect.yMin + LabelBoundsTop,
+                Mathf.Max(0f, rect.width - LabelBoundsSide * 2f),
+                Mathf.Max(0f, rect.height - LabelBoundsTop - LabelBoundsBottom));
+
+            LeedsMapLabels.Place(_landmarkAnchors, _landmarkNames, labelBounds, _landmarkBoxes);
+            for (int i = 0; i < _landmarkLabels.Count; i++)
+            {
+                Rect box = i < _landmarkBoxes.Count ? _landmarkBoxes[i] : new Rect();
+                bool visible = box.width > 0f && box.height > 0f;
+                _landmarkLabels[i].style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+                if (visible)
                 {
-                    Vector2 a=new Vector2(path[j-2],path[j-1]), b=new Vector2(path[j],path[j+1]);
-                    Vector2 d=b-a, normal=new Vector2(-d.y,d.x).normalized*.018f;
-                    int count=Mathf.Max(2,Mathf.FloorToInt(d.magnitude/.055f));
-                    for(int k=1;k<count;k++)
-                    {
-                        Vector2 q=Vector2.Lerp(a,b,(float)k/count);
-                        Tree(p,origin+(q+normal)*size,size*.008f); Tree(p,origin+(q-normal)*size,size*.008f);
-                    }
+                    _landmarkLabels[i].style.left = box.x;
+                    _landmarkLabels[i].style.top = box.y;
                 }
             }
-            float scale=size*.5f/_halfExtent;
-            foreach(var player in _players) if(player.Role==PlayerRole.Runner) DrawPlayer(p,player,centre,scale);
-            foreach(var player in _players) if(player.Role==PlayerRole.Hunter) DrawPlayer(p,player,centre,scale);
         }
-        private static void Tree(Painter2D p,Vector2 at,float radius)
+
+        private void HideAllLandmarkLabels()
         {
-            p.strokeColor=new Color(.42f,.65f,.52f,.45f); p.lineWidth=1;
-            p.BeginPath(); p.Arc(at,Mathf.Max(1,radius),0,360); p.Stroke();
+            for (int i = 0; i < _landmarkLabels.Count; i++)
+            {
+                _landmarkLabels[i].style.display = DisplayStyle.None;
+            }
         }
-        private void DrawPlayer(Painter2D painter,PlayerView player,Vector2 centre,float scale)
+
+        private void DrawMap(MeshGenerationContext context)
         {
-            if(!player.HasKnownPosition) return;
-            Vector2 pos=centre+new Vector2(player.KnownPosition.x,-player.KnownPosition.y)*scale;
-            if(player.Role==PlayerRole.Runner)
+            Rect rect = contentRect;
+            if (rect.width < 4f || rect.height < 4f)
             {
-                float age=Mathf.Clamp01((_elapsed-player.KnownPositionTime)/_revealInterval);
-                Color ring=RunnerColor; ring.a=Mathf.Lerp(.55f,.08f,age);
-                painter.lineWidth=2; painter.strokeColor=ring; painter.BeginPath();
-                painter.Arc(pos,Mathf.Lerp(9,26,age),0,360); painter.Stroke();
-                painter.fillColor=RunnerColor; painter.BeginPath(); painter.Arc(pos,6,0,360); painter.Fill(); return;
+                return;
             }
-            float r=player.IsLocalPlayer?9:7;
-            if(player.IsLocalPlayer)
+
+            float scale = LeedsMapProjection.Scale(rect, MapPadding);
+            if (scale <= 0f)
             {
-                Color halo=LocalColor; halo.a=.25f; painter.fillColor=halo;
-                painter.BeginPath(); painter.Arc(pos,18,0,360); painter.Fill();
+                return;
             }
-            painter.fillColor=player.IsLocalPlayer?LocalColor:HunterColor; painter.BeginPath();
-            painter.MoveTo(pos+new Vector2(0,-r)); painter.LineTo(pos+new Vector2(r,0));
-            painter.LineTo(pos+new Vector2(0,r)); painter.LineTo(pos+new Vector2(-r,0));
-            painter.ClosePath(); painter.Fill();
+
+            Painter2D painter = context.painter2D;
+            Vector2 areaCentre = _hasArea
+                ? LeedsMapProjection.ProjectAtScale(_areaLatitude, _areaLongitude, rect, scale)
+                : rect.center;
+            float areaRadius = _hasArea ? _areaRadiusMetres * scale : 0f;
+
+            if (_hasArea)
+            {
+                painter.fillColor = AreaFillColor;
+                painter.BeginPath();
+                painter.Arc(areaCentre, Mathf.Max(1f, areaRadius), 0f, 360f);
+                painter.Fill();
+            }
+
+            DrawRoute(painter, rect, scale);
+            DrawLandmarks(painter, rect, scale);
+
+            if (_hasArea)
+            {
+                painter.strokeColor = AreaStrokeColor;
+                painter.lineWidth = 2f;
+                painter.BeginPath();
+                painter.Arc(areaCentre, Mathf.Max(1f, areaRadius), 0f, 360f);
+                painter.Stroke();
+            }
+
+            for (int i = 0; i < _players.Count; i++)
+            {
+                if (_players[i].Role == PlayerRole.Runner)
+                {
+                    DrawPlayer(painter, _players[i], areaCentre, scale, rect);
+                }
+            }
+
+            for (int i = 0; i < _players.Count; i++)
+            {
+                if (_players[i].Role == PlayerRole.Hunter)
+                {
+                    DrawPlayer(painter, _players[i], areaCentre, scale, rect);
+                }
+            }
+        }
+
+        private static void DrawRoute(Painter2D painter, Rect rect, float scale)
+        {
+            double[] route = LeedsMapData.RouteLongitudeLatitude;
+            if (route == null || route.Length < 4)
+            {
+                return;
+            }
+
+            TraceRoute(painter, rect, scale, route);
+            painter.strokeColor = RouteCasingColor;
+            painter.lineWidth = 10f;
+            painter.Stroke();
+
+            TraceRoute(painter, rect, scale, route);
+            painter.strokeColor = RouteColor;
+            painter.lineWidth = 3.5f;
+            painter.Stroke();
+        }
+
+        private static void TraceRoute(Painter2D painter, Rect rect, float scale, double[] route)
+        {
+            painter.BeginPath();
+            Vector2 first = LeedsMapProjection.ProjectAtScale(route[1], route[0], rect, scale);
+            painter.MoveTo(first);
+            for (int i = 2; i + 1 < route.Length; i += 2)
+            {
+                painter.LineTo(LeedsMapProjection.ProjectAtScale(route[i + 1], route[i], rect, scale));
+            }
+        }
+
+        private static void DrawLandmarks(Painter2D painter, Rect rect, float scale)
+        {
+            for (int i = 0; i < LeedsMapData.Landmarks.Length; i++)
+            {
+                LeedsLandmark landmark = LeedsMapData.Landmarks[i];
+                Vector2 at = LeedsMapProjection.ProjectAtScale(landmark.Latitude, landmark.Longitude, rect, scale);
+                if (!Inside(rect, at, 8f))
+                {
+                    continue;
+                }
+
+                Color color = ColorForKind(landmark.Kind);
+                Color halo = color;
+                halo.a = .22f;
+                painter.fillColor = halo;
+                painter.BeginPath();
+                painter.Arc(at, 7f, 0f, 360f);
+                painter.Fill();
+
+                painter.fillColor = color;
+                painter.BeginPath();
+                painter.Arc(at, 2.8f, 0f, 360f);
+                painter.Fill();
+            }
+        }
+
+        private void DrawPlayer(Painter2D painter, PlayerView player, Vector2 areaCentre, float scale, Rect rect)
+        {
+            if (!_hasArea || !player.HasKnownPosition)
+            {
+                return;
+            }
+
+            Vector2 pos = areaCentre + new Vector2(player.KnownPosition.x * scale, -player.KnownPosition.y * scale);
+            if (!Inside(rect, pos, 30f))
+            {
+                return;
+            }
+
+            if (player.Role == PlayerRole.Runner)
+            {
+                float age = Mathf.Clamp01((_elapsed - player.KnownPositionTime) / _revealInterval);
+                Color ring = RunnerColor;
+                ring.a = Mathf.Lerp(.55f, .08f, age);
+                painter.lineWidth = 2f;
+                painter.strokeColor = ring;
+                painter.BeginPath();
+                painter.Arc(pos, Mathf.Lerp(9f, 26f, age), 0f, 360f);
+                painter.Stroke();
+                painter.fillColor = RunnerColor;
+                painter.BeginPath();
+                painter.Arc(pos, 6f, 0f, 360f);
+                painter.Fill();
+                return;
+            }
+
+            float radius = player.IsLocalPlayer ? 9f : 7f;
+            if (player.IsLocalPlayer)
+            {
+                Color halo = LocalColor;
+                halo.a = .25f;
+                painter.fillColor = halo;
+                painter.BeginPath();
+                painter.Arc(pos, 18f, 0f, 360f);
+                painter.Fill();
+            }
+
+            painter.fillColor = player.IsLocalPlayer ? LocalColor : HunterColor;
+            painter.BeginPath();
+            painter.MoveTo(pos + new Vector2(0f, -radius));
+            painter.LineTo(pos + new Vector2(radius, 0f));
+            painter.LineTo(pos + new Vector2(0f, radius));
+            painter.LineTo(pos + new Vector2(-radius, 0f));
+            painter.ClosePath();
+            painter.Fill();
+        }
+
+        private static bool Inside(Rect rect, Vector2 point, float margin)
+        {
+            return point.x >= rect.xMin - margin && point.x <= rect.xMax + margin &&
+                   point.y >= rect.yMin - margin && point.y <= rect.yMax + margin;
+        }
+
+        private static Color ColorForKind(string kind)
+        {
+            switch (kind)
+            {
+                case "park":
+                case "neighbourhood":
+                    return new Color(.46f, .80f, .55f, 1f);
+                case "university":
+                case "station":
+                    return new Color(.46f, .72f, 1f, 1f);
+                case "library":
+                    return new Color(.38f, .86f, .90f, 1f);
+                case "hospital":
+                    return new Color(.95f, .40f, .44f, 1f);
+                case "venue":
+                case "cinema":
+                    return new Color(.80f, .58f, 1f, 1f);
+                case "shopping":
+                case "market":
+                case "square":
+                case "landmark":
+                    return new Color(.96f, .74f, .36f, 1f);
+                case "street":
+                    return new Color(.74f, .80f, .88f, 1f);
+                default:
+                    return new Color(.84f, .88f, .93f, 1f);
+            }
         }
     }
 }

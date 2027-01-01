@@ -46,6 +46,11 @@ namespace LeodisOutbreak.Demo
 
         private const int MaxEvents = 6;
 
+        // The demo is set on Woodhouse Moor. These are real coordinates, used only to place the
+        // synthetic players on the real map; the players themselves remain clearly a demo.
+        private const double DemoAreaLatitude = 53.8111;
+        private const double DemoAreaLongitude = -1.5611;
+
         private readonly List<SimPlayer> _players = new List<SimPlayer>();
         private readonly SessionView _view = new SessionView();
         private SessionConfig _config = new SessionConfig();
@@ -98,6 +103,8 @@ namespace LeodisOutbreak.Demo
             _view.Outcome = SessionOutcome.Undecided;
             _view.RevealsPublished = 0;
             _view.AreaHalfExtentMetres = half;
+            _view.AreaCentreLatitude = DemoAreaLatitude;
+            _view.AreaCentreLongitude = DemoAreaLongitude;
             _view.RecentEvents.Clear();
             PushEvent("Session started. First reveal in " + Mathf.RoundToInt(_config.RevealIntervalSeconds) + " s.");
 

@@ -607,6 +607,8 @@ namespace LeodisOutbreak.Net
             _view.SecondsUntilNextReveal = snapshot.secondsUntilNextReveal;
             _view.RevealsPublished = snapshot.revealsPublished;
             _view.AreaHalfExtentMetres = snapshot.area != null ? snapshot.area.radiusMetres : 250f;
+            _view.AreaCentreLatitude = snapshot.area != null ? snapshot.area.centerLat : 0d;
+            _view.AreaCentreLongitude = snapshot.area != null ? snapshot.area.centerLon : 0d;
             if (snapshot.config != null && snapshot.config.revealIntervalSeconds > 1f)
             {
                 RevealIntervalSeconds = snapshot.config.revealIntervalSeconds;

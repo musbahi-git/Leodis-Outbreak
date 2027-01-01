@@ -79,6 +79,26 @@ namespace LeodisOutbreak.Core
         /// <summary>Half extent of the square play area in metres, centred on the origin.</summary>
         public float AreaHalfExtentMetres;
 
+        /// <summary>
+        /// Latitude of the play-area centre. Player positions are local metres from this point,
+        /// so the map needs it to place players on real Leeds coordinates.
+        /// </summary>
+        public double AreaCentreLatitude;
+
+        /// <summary>Longitude of the play-area centre.</summary>
+        public double AreaCentreLongitude;
+
+        /// <summary>True when the area centre is a real coordinate that the map can use.</summary>
+        public bool HasAreaCentre
+        {
+            get
+            {
+                return AreaCentreLatitude >= -90d && AreaCentreLatitude <= 90d &&
+                       AreaCentreLongitude >= -180d && AreaCentreLongitude <= 180d &&
+                       AreaCentreLatitude != 0d && AreaCentreLongitude != 0d;
+            }
+        }
+
         public List<PlayerView> Players = new List<PlayerView>();
         public List<string> RecentEvents = new List<string>();
 

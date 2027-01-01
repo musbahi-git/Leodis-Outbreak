@@ -100,7 +100,7 @@ Status: **Built**. Home also carries a How to play button, and the sheet can be 
 | Role brief | One line of what to do right now, changing with role and capture state. | Built |
 | Location status | One honest line about the current fix: its accuracy, its age, or the reason there is none. | Built |
 | Timer | Counts down, turns urgent under 30 s, flashes red under 10 s. | Built |
-| Map | Play area, landmarks, route, other players' last known positions, own position. | Built (radar placeholder) |
+| Map | Play area, landmarks, route, other players' last known positions, own position. | Built |
 | Compass | North-up dial hanging over the map's top-right corner, pointing at the nearest hunter (or, for a hunter, the nearest revealed runner), with the distance and the age of the sighting. | Built |
 | Stats | Runners free, hunters, seconds to next reveal. | Built |
 | Roster | Compact list of players and roles, scrollable, local player pinned first. | Built |
@@ -112,9 +112,18 @@ Status: **Built**. Home also carries a How to play button, and the sheet can be 
 
 ## 6. Map
 
-Today the Unity client draws a stylised radar with distinct marks for runners,
-hunters and the local player, and stale-reveal rings. It is readable and honest but
-it is not a map of Leeds.
+The Unity client now draws a real 2D vector map of Leeds. The verified 20.7 km route and
+all 17 landmarks come from the browser client's OpenStreetMap and OSRM data; the route is
+baked in at a 2 m simplification tolerance, and each landmark keeps its Copernicus DEM
+elevation. The map draws that route, the named landmarks, the real play-area circle and
+every player at their reported position relative to the snapshot's real area centre.
+Landmark names avoid each other with a deterministic layout, and the map carries its
+OpenStreetMap attribution. There are no tiles, no map network requests and no new package.
+
+Runner and hunter marks and the stale-reveal rings are unchanged; only their placement is
+now geographic. The map has not yet been seen running on a phone. Its projection, frame
+containment, area placement, scale and label layout are covered by logic checks, and the
+real UXML tree with its landmark labels is covered by a play-mode check.
 
 Over the top-right corner of the map sits a north-up compass that hangs past the frame
 rather than sitting inside it. It points at the nearest hunter (or, for a hunter, the
@@ -123,17 +132,15 @@ is once it passes five seconds. When the player's own position or any opponent p
 is missing it reads `NO FIX` or `NO TARGET` rather than inventing a bearing. Its bearings
 are covered by the logic checks; it has not yet been seen running on a device.
 
-The next step, in order of value per unit of risk:
+The next steps, in order of value per unit of risk:
 
-1. **Real geography, drawn cheaply** — draw the verified Leeds route geometry and
-   landmark set (already in the browser client's data) as a 2D vector map with the
-   play area circle, so the radar becomes a map with real streets. No tiles, no
-   network dependency, no new package.
+1. **Real geography, drawn cheaply** — Built as a 2D vector map with no tiles or network
+   dependency. The route, landmarks, play area and live marks all use real coordinates.
 2. **Pan and zoom** with momentum and a recentre button.
 3. **3D city** — Cesium or authored geometry, only after 1 and 2 prove readable on a
    phone. This is where a build is most likely to disappoint, so it goes last.
 
-Status: 1 is **Designed**, 2 and 3 are **Later**.
+Status: 1 is **Built**, 2 and 3 are **Later**.
 
 ## 7. Results
 

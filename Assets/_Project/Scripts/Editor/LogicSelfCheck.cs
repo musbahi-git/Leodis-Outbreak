@@ -4,6 +4,7 @@ using LeodisOutbreak.Core;
 using LeodisOutbreak.Location;
 using LeodisOutbreak.Net;
 using LeodisOutbreak.Ranging;
+using LeodisOutbreak.UI;
 using UnityEditor;
 using UnityEngine;
 
@@ -74,6 +75,10 @@ namespace LeodisOutbreak.EditorTools
             CheckRoleBrief();
             CheckRoster();
             CheckGeoMath();
+            CheckLeedsMapData();
+            CheckLeedsMapProjection();
+            CheckLeedsMapLabels();
+            CheckAreaCentre();
             CheckPositionFilter();
             CheckLocationPresentation();
             CheckRangingPolicy();
@@ -243,6 +248,163 @@ namespace LeodisOutbreak.EditorTools
             Equal(false, GeoMath.IsValidLatitude(double.NaN), "NaN latitude is invalid");
             Equal(true, GeoMath.IsValidLongitude(-1.5491), "a Leeds longitude is valid");
             Equal(false, GeoMath.IsValidLongitude(181.0), "longitude 181 is invalid");
+        }
+
+        private static void CheckLeedsMapData()
+        {
+            double[] route = LeedsMapData.RouteLongitudeLatitude;
+            Equal(true, route.Length % 2 == 0, "the Leeds route stores longitude/latitude pairs");
+            Equal(true, route.Length >= 200, "the Leeds route keeps enough surveyed points to stay accurate");
+            Equal(true, LeedsMapData.RouteDistanceMetres > 20000d, "the Leeds route is the full 20 km route");
+            Equal(17, LeedsMapData.Landmarks.Length, "all seventeen Leeds landmarks are available to the map");
+
+            bool routeInFrame = true;
+            for (int i = 0; i + 1 < route.Length; i += 2)
+            {
+                double longitude = route[i];
+                double latitude = route[i + 1];
+                routeInFrame &= longitude >= LeedsMapData.West && longitude <= LeedsMapData.East &&
+                                 latitude >= LeedsMapData.South && latitude <= LeedsMapData.North;
+            }
+
+            Record(routeInFrame, "every route point sits inside the framed city map", "a route point fell outside the frame");
+
+            bool landmarksValid = true;
+            for (int i = 0; i < LeedsMapData.Landmarks.Length; i++)
+            {
+                LeedsLandmark landmark = LeedsMapData.Landmarks[i];
+                landmarksValid &= !string.IsNullOrEmpty(landmark.Name) && !string.IsNullOrEmpty(landmark.ShortName) &&
+                                  landmark.Longitude >= LeedsMapData.West && landmark.Longitude <= LeedsMapData.East &&
+                                  landmark.Latitude >= LeedsMapData.South && landmark.Latitude <= LeedsMapData.North &&
+                                  landmark.ElevationMetres >= 0 && landmark.ElevationMetres <= 500;
+            }
+
+            Record(landmarksValid, "every landmark has a name, a real frame position and a plausible elevation", "a landmark was incomplete or outside the frame");
+            Equal("Woodhouse Moor", LeedsMapData.Landmarks[0].Name, "the map starts with the current Woodhouse Moor play area");
+            Record(LeedsMapData.Attribution.Contains("OpenStreetMap"), "the map carries its OpenStreetMap attribution", "attribution was missing");
+        }
+
+        private static void CheckLeedsMapProjection()
+        {
+            var rect = new Rect(0f, 0f, 1000f, 800f);
+            const float padding = 20f;
+            float scale = LeedsMapProjection.Scale(rect, padding);
+            Record(scale > 0f, "the Leeds frame produces a positive map scale", "scale was " + scale);
+
+            double centreLatitude = (LeedsMapData.South + LeedsMapData.North) * 0.5d;
+            double centreLongitude = (LeedsMapData.West + LeedsMapData.East) * 0.5d;
+            Vector2 centre = LeedsMapProjection.Project(centreLatitude, centreLongitude, rect, padding);
+            Equal(rect.center.x, centre.x, "the Leeds frame is centred horizontally");
+            Equal(rect.center.y, centre.y, "the Leeds frame is centred vertically");
+
+            Vector2 north = LeedsMapProjection.Project(centreLatitude + 0.001d, centreLongitude, rect, padding);
+            Vector2 east = LeedsMapProjection.Project(centreLatitude, centreLongitude + 0.001d, rect, padding);
+            Record(north.y < centre.y, "north points up on the map", "north did not move upwards");
+            Record(east.x > centre.x, "east points right on the map", "east did not move rightwards");
+
+            Vector2 areaOrigin = LeedsMapProjection.Project(centreLatitude, centreLongitude, rect, padding);
+            Vector2 fiveHundredNorth = LeedsMapProjection.ProjectFromArea(
+                new Vector2(0f, 500f), centreLatitude, centreLongitude, rect, padding);
+            Vector2 fiveHundredEast = LeedsMapProjection.ProjectFromArea(
+                new Vector2(500f, 0f), centreLatitude, centreLongitude, rect, padding);
+            Equal(areaOrigin.y - 500f * scale, fiveHundredNorth.y, "500 m north is 500 m at map scale");
+            Equal(areaOrigin.x + 500f * scale, fiveHundredEast.x, "500 m east is 500 m at map scale");
+            Equal(280f * scale, LeedsMapProjection.RadiusPixels(280f, rect, padding), "the play-area radius uses the same map scale");
+
+            LeedsLandmark woodhouse = LeedsMapData.Landmarks[0];
+            Vector2 woodhouseAt = LeedsMapProjection.Project(woodhouse.Latitude, woodhouse.Longitude, rect, padding);
+            Record(woodhouseAt.x < centre.x && woodhouseAt.y < centre.y, "Woodhouse Moor sits north-west of the city centre", "Woodhouse Moor was in the wrong quadrant");
+            Record(woodhouseAt.x >= rect.xMin && woodhouseAt.x <= rect.xMax &&
+                   woodhouseAt.y >= rect.yMin && woodhouseAt.y <= rect.yMax,
+                "Woodhouse Moor is drawn inside the frame", "Woodhouse Moor fell outside the frame");
+
+            double[] route = LeedsMapData.RouteLongitudeLatitude;
+            bool routeInside = true;
+            for (int i = 0; i + 1 < route.Length; i += 2)
+            {
+                Vector2 point = LeedsMapProjection.Project(route[i + 1], route[i], rect, padding);
+                routeInside &= point.x >= rect.xMin - 0.5f && point.x <= rect.xMax + 0.5f &&
+                               point.y >= rect.yMin - 0.5f && point.y <= rect.yMax + 0.5f;
+            }
+
+            Record(routeInside, "the whole surveyed route projects inside the panel", "a projected route point left the panel");
+            Equal(0f, LeedsMapProjection.Scale(new Rect(0f, 0f, 0f, 0f), padding), "a collapsed panel has no map scale");
+        }
+
+        private static void CheckLeedsMapLabels()
+        {
+            var anchors = new List<Vector2> { new Vector2(200f, 200f), new Vector2(200f, 200f) };
+            var names = new List<string> { "Alpha", "Beta" };
+            var boxes = new List<Rect>();
+            LeedsMapLabels.Place(anchors, names, new Rect(0f, 0f, 500f, 400f), boxes);
+
+            Equal(2, boxes.Count, "the label layout returns one box per landmark");
+            Record(boxes[0].width > 0f && boxes[1].width > 0f, "two labels at one point can both be placed", "a label was dropped despite room around it");
+            Record(!RectsOverlap(boxes[0], boxes[1]), "placed labels do not overlap", "two labels overlapped");
+
+            var crowded = new List<Vector2>();
+            var crowdedNames = new List<string>();
+            for (int i = 0; i < 10; i++)
+            {
+                crowded.Add(new Vector2(250f, 200f));
+                crowdedNames.Add("Landmark " + i);
+            }
+
+            var crowdedBoxes = new List<Rect>();
+            LeedsMapLabels.Place(crowded, crowdedNames, new Rect(0f, 0f, 500f, 400f), crowdedBoxes);
+            Equal(10, crowdedBoxes.Count, "the crowded layout keeps a result for every label");
+
+            int visible = 0;
+            bool crowdedOverlap = false;
+            for (int i = 0; i < crowdedBoxes.Count; i++)
+            {
+                if (crowdedBoxes[i].width <= 0f)
+                {
+                    continue;
+                }
+
+                visible++;
+                for (int j = i + 1; j < crowdedBoxes.Count; j++)
+                {
+                    if (crowdedBoxes[j].width > 0f && RectsOverlap(crowdedBoxes[i], crowdedBoxes[j]))
+                    {
+                        crowdedOverlap = true;
+                    }
+                }
+            }
+
+            Record(visible > 0 && visible < 10, "a crowded cluster keeps what fits and hides the rest", "visible labels were " + visible);
+            Record(!crowdedOverlap, "crowded labels never overlap", "two crowded labels overlapped");
+
+            var emptyBoxes = new List<Rect>();
+            LeedsMapLabels.Place(anchors, names, new Rect(0f, 0f, 0f, 0f), emptyBoxes);
+            Equal(0f, emptyBoxes[0].width, "labels are hidden when the map has no room");
+            Equal(0f, emptyBoxes[1].width, "every label is hidden when the map has no room");
+        }
+
+        private static void CheckAreaCentre()
+        {
+            var view = new SessionView();
+            Equal(false, view.HasAreaCentre, "a session without a real centre cannot place players on the map");
+
+            view.AreaCentreLatitude = 53.8111d;
+            view.AreaCentreLongitude = -1.5611d;
+            Equal(true, view.HasAreaCentre, "Woodhouse Moor is a usable play-area centre");
+
+            view.AreaCentreLongitude = 0d;
+            Equal(false, view.HasAreaCentre, "a zero coordinate is not mistaken for Leeds");
+
+            view.AreaCentreLongitude = -1.5611d;
+            view.AreaCentreLatitude = 91d;
+            Equal(false, view.HasAreaCentre, "an out-of-range latitude is refused");
+
+            view.AreaCentreLatitude = double.NaN;
+            Equal(false, view.HasAreaCentre, "a NaN latitude is refused");
+        }
+
+        private static bool RectsOverlap(Rect a, Rect b)
+        {
+            return a.xMin < b.xMax && a.xMax > b.xMin && a.yMin < b.yMax && a.yMax > b.yMin;
         }
 
         private static void CheckPositionFilter()

@@ -13,10 +13,10 @@ using UnityEngine.UIElements;
 namespace LeodisOutbreak.Tests
 {
     /// <summary>
-    /// Play-mode checks for the HUD compass and the Bootstrap tree it lives in. They load the
-    /// real UXML and panel settings, so they fail if the asset stops carrying the compass, if
-    /// the compass stops hanging over the map's corner, or if its readout stops matching the
-    /// session it is given.
+    /// Play-mode checks for the HUD compass, the Leeds map and the Bootstrap tree they live in.
+    /// They load the real UXML and panel settings, so they fail if the asset stops carrying the
+    /// compass, if the compass stops hanging over the map's corner, if its readout stops matching
+    /// the session it is given, or if the real landmark labels stop laying out.
     /// </summary>
     public sealed class CompassPlayModeTests
     {
@@ -60,6 +60,45 @@ namespace LeodisOutbreak.Tests
                 host.parent.IndexOf(host),
                 host.parent.IndexOf(map),
                 "the compass is drawn after the map, so it sits on top of it");
+        }
+
+        [UnityTest]
+        public IEnumerator MapLaysOutRealLeedsLandmarks()
+        {
+            UIDocument document = BuildDocument();
+            yield return null;
+
+            VisualElement mapHost = document.rootVisualElement.Q<VisualElement>("radar-host");
+            Assert.IsNotNull(mapHost, "Bootstrap.uxml has no radar-host");
+
+            var map = new RadarView();
+            mapHost.Add(map);
+
+            var view = new SessionView
+            {
+                Phase = SessionPhase.Running,
+                AreaHalfExtentMetres = 280f,
+                AreaCentreLatitude = 53.8111d,
+                AreaCentreLongitude = -1.5611d
+            };
+            view.Players.Add(Player("me", PlayerRole.Runner, true, Vector2.zero));
+            map.SetView(view, 20f);
+            yield return null;
+
+            List<Label> labels = map.Query<Label>().ToList();
+            List<string> texts = labels.Select(label => label.text).ToList();
+            CollectionAssert.Contains(texts, "LEEDS / VECTOR MAP", "the map identifies itself");
+            CollectionAssert.Contains(texts, "Woodhouse Moor", "the map carries the real Woodhouse Moor landmark");
+            CollectionAssert.Contains(texts, "Corn Exchange", "the map carries the real Corn Exchange landmark");
+
+            int visible = labels.Count(label => label.style.display.value == DisplayStyle.Flex);
+            Assert.GreaterOrEqual(visible, 8, "the map lays out a readable set of landmark labels");
+
+            Label woodhouse = labels.First(label => label.text == "Woodhouse Moor");
+            Assert.GreaterOrEqual(woodhouse.layout.x, 0f, "the Woodhouse label starts inside the map");
+            Assert.GreaterOrEqual(woodhouse.layout.y, 0f, "the Woodhouse label stays below the map's top edge");
+            Assert.LessOrEqual(woodhouse.layout.xMax, map.contentRect.xMax, "the Woodhouse label stays inside the map");
+            Assert.LessOrEqual(woodhouse.layout.yMax, map.contentRect.yMax, "the Woodhouse label stays inside the map");
         }
 
         [UnityTest]
