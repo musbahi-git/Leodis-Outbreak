@@ -132,9 +132,9 @@ below is for the Unity app once a native build exists.
    panel. Screenshot it.
 3. Allow location when prompted. If you deny it, the game must stay usable in demo mode and the
    status line should say so rather than hanging.
-4. To test a real game alone in the native client, start the hosted session. The Unity client is
-   written to request practice mode when the lobby has fewer than two players, giving a solo
-   session with no hunters; that Unity path has not been compiled or device-tested. For a
+4. To test a real game alone in the native client, start the hosted session. The Unity client
+   requests practice mode when the lobby has fewer than two players, giving a solo session with
+   no hunters; that path is compiled and covered by editor checks, but not device-tested. For a
    verified one-phone test now, use the browser's **Playtest here** button as described in
    [IPHONE-PLAYTEST.md](IPHONE-PLAYTEST.md).
 5. To test with two phones, join the same code from the second device and start from the host.

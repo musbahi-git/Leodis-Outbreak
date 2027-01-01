@@ -26,9 +26,12 @@ namespace LeodisOutbreak.UI
         private static readonly Color LabelBackground = new Color(.03f,.06f,.10f,.74f);
 
         private const float MapPadding = 14f;
-        private const float LabelBoundsTop = 30f;
-        private const float LabelBoundsBottom = 48f;
-        private const float LabelBoundsSide = 10f;
+        private const int LandmarkFontSize = 22;
+        private const int CaptionFontSize = 22;
+        private const int AttributionFontSize = 20;
+        private const float LabelBoundsTop = 44f;
+        private const float LabelBoundsBottom = 56f;
+        private const float LabelBoundsSide = 12f;
 
         private readonly List<PlayerView> _players = new List<PlayerView>();
         private readonly List<Label> _landmarkLabels = new List<Label>();
@@ -57,19 +60,19 @@ namespace LeodisOutbreak.UI
                 label.pickingMode = PickingMode.Ignore;
                 label.style.position = Position.Absolute;
                 label.style.display = DisplayStyle.None;
-                label.style.fontSize = 9;
+                label.style.fontSize = LandmarkFontSize;
                 label.style.color = LabelColor;
                 label.style.backgroundColor = LabelBackground;
-                label.style.paddingLeft = 4;
-                label.style.paddingRight = 4;
-                label.style.paddingTop = 1;
-                label.style.paddingBottom = 1;
-                label.style.borderTopLeftRadius = 3;
-                label.style.borderTopRightRadius = 3;
-                label.style.borderBottomLeftRadius = 3;
-                label.style.borderBottomRightRadius = 3;
+                label.style.paddingLeft = 6;
+                label.style.paddingRight = 6;
+                label.style.paddingTop = 2;
+                label.style.paddingBottom = 2;
+                label.style.borderTopLeftRadius = 4;
+                label.style.borderTopRightRadius = 4;
+                label.style.borderBottomLeftRadius = 4;
+                label.style.borderBottomRightRadius = 4;
                 label.style.whiteSpace = WhiteSpace.NoWrap;
-                label.tooltip = landmark.Name + " Â· " + landmark.ElevationMetres + " m";
+                label.tooltip = landmark.Name + " · " + landmark.ElevationMetres + " m";
                 Add(label);
                 _landmarkLabels.Add(label);
                 _landmarkNames.Add(landmark.ShortName);
@@ -80,17 +83,17 @@ namespace LeodisOutbreak.UI
             _caption.style.position = Position.Absolute;
             _caption.style.left = 12;
             _caption.style.top = 8;
-            _caption.style.fontSize = 9;
+            _caption.style.fontSize = CaptionFontSize;
             _caption.style.color = BoundaryColor;
             Add(_caption);
 
-            var attribution = new Label("Â© OPENSTREETMAP CONTRIBUTORS");
+            var attribution = new Label("© OPENSTREETMAP CONTRIBUTORS");
             attribution.pickingMode = PickingMode.Ignore;
             attribution.style.position = Position.Absolute;
-            attribution.style.left = 12;
-            attribution.style.bottom = 8;
-            attribution.style.fontSize = 7;
-            attribution.style.color = new Color(1f, 1f, 1f, .28f);
+            attribution.style.left = 14;
+            attribution.style.bottom = 10;
+            attribution.style.fontSize = AttributionFontSize;
+            attribution.style.color = new Color(1f, 1f, 1f, .55f);
             Add(attribution);
 
             RegisterCallback<GeometryChangedEvent>(OnGeometryChanged);
@@ -111,7 +114,7 @@ namespace LeodisOutbreak.UI
             }
 
             _revealInterval = Mathf.Max(1f, revealIntervalSeconds);
-            _caption.text = _hasArea ? "LEEDS / VECTOR MAP" : "LEEDS / VECTOR MAP Â· NO PLAY AREA";
+            _caption.text = _hasArea ? "LEEDS / VECTOR MAP" : "LEEDS / VECTOR MAP · NO PLAY AREA";
             MarkDirtyRepaint();
         }
 

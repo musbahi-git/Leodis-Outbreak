@@ -13,7 +13,7 @@ exists.
 
 ```bash
 cd server
-node --test test/        # 85 tests
+node --test test/        # 103 tests
 node src/index.js        # listens on http://localhost:8080
 ```
 
@@ -358,7 +358,7 @@ cd server
 node --test test/
 ```
 
-85 tests, no dependencies to install first:
+103 tests, no dependencies to install first:
 
 | File | Covers |
 | --- | --- |

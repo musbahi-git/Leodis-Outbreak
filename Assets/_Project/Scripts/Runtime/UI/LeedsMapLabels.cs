@@ -10,9 +10,9 @@ namespace LeodisOutbreak.UI
     /// </summary>
     public static class LeedsMapLabels
     {
-        private const float LabelHeight = 16f;
-        private const float MarkerGap = 7f;
-        private const float CollisionGap = 2f;
+        private const float LabelHeight = 40f;
+        private const float MarkerGap = 11f;
+        private const float CollisionGap = 3f;
 
         /// <summary>
         /// Fills <paramref name="boxes"/> with one entry per label, in the same order. A zero-size
@@ -61,9 +61,9 @@ namespace LeodisOutbreak.UI
 
         private static float EstimateWidth(string text)
         {
-            // Nine-point UI Toolkit text averages a little under five pixels per character;
-            // the extra width covers the label's small background padding.
-            return Mathf.Max(26f, text.Length * 5.4f + 10f);
+            // The map uses 22-pixel UI Toolkit text with a small dark backing. A generous
+            // per-character estimate keeps a placed label from growing into its neighbour.
+            return Mathf.Max(57f, text.Length * 12.8f + 18f);
         }
 
         private static Rect Candidate(int index, Vector2 anchor, float width)

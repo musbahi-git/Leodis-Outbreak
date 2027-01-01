@@ -73,8 +73,8 @@ needs no build step. `docs/SERVER.md` is the API reference and the deployment gu
   (`leeds.js`, `leeds-route.js`, `leeds-map.js`) and vendored MapLibre GL JS. Served from the same
   origin as the API by an explicit allow-list, so there is no CORS layer and no separate front-end
   deployment.
-- `test/` — 85 tests covering geometry, the session engine, the HTTP API, browser location
-  recovery, the browser client and the installable app manifest.
+- `test/` — 103 tests covering geometry, the session engine, the HTTP API, browser location
+  recovery, the browser client, ranging and the installable app manifest.
 - `tools/loadtest.js` — simulated players for load checks.
 
 Sessions live in one process. There is no shared store, so the service must run as a single
@@ -127,8 +127,17 @@ script at runtime. The map still needs network access for tiles and terrain. Cre
 OpenStreetMap, OpenFreeMap and Copernicus appear directly below the map; full data-source notes
 are in `docs/SERVER.md`.
 
-The Unity client's `RadarView` remains the stylised 2D placeholder. The real 3D map currently
-lives in the browser client because it can be tested and shipped without an App Store build.
+## Unity 2D vector map
+
+The Unity HUD now draws a real 2D vector map in `RadarView`. The verified 20.7 km OSRM route,
+17 OpenStreetMap landmarks and their Copernicus DEM elevations are baked into
+`LeedsMapData.cs`, so the map needs no tiles, no network request and no new package. The route
+is simplified at a 2 m tolerance, and every point is projected with the same local
+equirectangular frame the network layer uses for player positions. Landmark labels use a
+deterministic collision layout at a readable 22 px, the play-area circle is drawn from the
+snapshot's real centre and radius, and player marks are offset from that centre in real local
+metres. The browser client keeps the full 3D map because it can be tested and shipped without an
+App Store build; the Unity map has been checked in the editor, not yet on a phone.
 
 ## Client networking
 
@@ -178,7 +187,8 @@ set-up is reproducible on any machine or in the cloud.
   button presses.
 - `RadarView` draws the play area with `Painter2D` (vector API). Runners appear at their last
   reveal with a ring that grows and fades until the next reveal, hunters as diamonds, the local
-  player with a halo. This is the readable placeholder for the 3D map.
+  player with a halo. The same view now draws the real Leeds route, landmarks and play area, so it
+  is the readable 2D map; the browser client carries the 3D view.
 - Safe-area insets are applied to the `safe-area` element from `Screen.safeArea`.
 
 ## Assemblies

@@ -223,16 +223,18 @@ in-app purchases, a server-authoritative map of other people's live positions
 
 ## 13. Build order
 
-1. Everything marked Built, verified on a real device for the first time.
-2. Settings screen.
-3. Play again, and the remaining Designed items in the tables.
-4. Real 2D Leeds geography in the map.
-5. Only then: wider field test, then 3D.
+1. Verify everything marked Built on a real device, starting with the browser client
+   and then the Unity app once it is signed.
+2. Fix what device testing exposes, without adding new scope.
+3. Field test with a small group in a bounded Leeds area.
+4. Pan and zoom on the map.
+5. Only then: 3D city rendering.
 
-Identity persistence, How to play, the role brief, the results roster, the connection
-indicator, the capture banner, the end-session confirmation, the reveal highlight, the
-demo label, the personal result line and the share summary are done; each is marked
-Built in the tables above.
+Every table above is Built; no Designed items remain. Pan/zoom and 3D are deliberately
+Later because they need device evidence first. Identity persistence, How to play, the
+role brief, the results roster, the connection indicator, the capture banner, the
+end-session confirmation, the reveal highlight, the demo label, the personal result
+line, the share summary and the real Leeds vector map are done.
 
 Each step is a code change plus local Unity compilation and validation, not a CI
 build. A macOS build happens when a step is worth putting in someone's hand.

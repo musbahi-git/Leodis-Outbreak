@@ -25,21 +25,26 @@ be demonstrated. Do not let UI polish or architecture planning delay the next wo
 
 - [x] Synthetic runners and hunters, periodic reveals, captures that convert runners to hunters,
       timer, end states.
-- [x] Stylised 2D map with stale-reveal rings.
+- [x] Real 2D Leeds vector map with the surveyed route, 17 landmarks, the live play-area circle
+      and stale-reveal rings; projection, label layout and the UXML tree are covered by editor
+      checks.
 - [ ] Verify on Android and iPhone: frame rate, readability in sunlight, tap targets.
 
-## 3. Map — browser 3D map done, Unity evaluation later
+## 3. Map — browser 3D and Unity 2D vector map done, Unity 3D later
 
+- [x] Real 2D vector map in Unity, built from the browser client's OpenStreetMap and OSRM data:
+      20.7 km route, 17 landmarks with elevations, readable collision-free labels and real
+      play-area placement. No tiles or network requests. Not yet seen on a phone.
 - [x] Real 3D map in the browser client: MapLibre GL JS, OpenStreetMap building extrusions from
       OpenFreeMap, Copernicus terrain and hillshade, 17 verified landmarks, real OSRM route and
       a rotating compass. No API key and no invented geometry.
 - [x] Inspect it at city-centre zoom: 42 building extrusions rendered, 24 above 25 m, with real
       street labels and terrain. This is real building massing, not photorealistic art.
 - Evaluate Cesium for Unity on a small area around the University of Leeds (Parkinson Building
-  area as origin). Check actual coverage and quality before promising anything; a simplified
-  stylised map may still be preferable inside Unity.
-- Compare: Cesium 3D Tiles vs the browser MapLibre approach vs the current 2D radar. Pick based
-  on phone rendering performance and readability.
+  area as origin). Check actual coverage and quality before promising anything; the real 2D
+  vector map is already the fallback if 3D costs too much phone performance.
+- Compare: Cesium 3D Tiles vs the browser MapLibre approach vs the current 2D vector map. Pick
+  based on phone rendering performance and readability.
 - Add Cesium to Unity only after milestone 1 is complete on the iPhone. The browser map already
   gives a real 3D view without waiting for an App Store build.
 
@@ -60,21 +65,21 @@ be demonstrated. Do not let UI polish or architecture planning delay the next wo
 ## 5. Backend and one complete small-group loop — server and browser client done, Unity client unverified
 
 - [x] Backend chosen: authoritative Node.js service in `server/`, zero runtime dependencies.
-      Owns hidden runner coordinates, reveals, captures, boundaries and disconnects. 85 tests
+      Owns hidden runner coordinates, reveals, captures, boundaries and disconnects. 103 tests
       passing; API and deployment documented in `docs/SERVER.md`.
 - [x] `RemoteBackend : IGameBackend`, plus join/host UI on the home screen. Lobby, roles, start,
       reveals, captures, end, practice mode for a solo field test.
 - [x] Browser play client at `/play`, served by the server itself. A full loop was driven in
       Chrome: host, second player joins by code, start, real browser geolocation, end. A separate
       solo playtest was driven from a controlled Leeds location, including location-watch recovery.
-      The GitHub Actions workflow targets Node 20 and 22, but the repository account's billing lock
-      currently prevents jobs from starting; the 84-test suite is run locally.
+      The GitHub Actions workflow targets Node 20 and 22; the 103-test suite is run locally.
 - [x] Deploy the server to a host and put the real URL in `GameConfig.DefaultServerUrl`.
       Live at `https://leodis-outbreak.onrender.com` on Render's free tier; it sleeps when idle.
 - [x] Server-checked admin panel at `/play`: passcode login, game creation with Leeds area and
       rule settings, start and end controls. The default `LETSGO` passcode must be overridden
       with `ADMIN_CODE` for a real event.
-- [ ] Compile in Unity, then field test with a small group in a bounded campus area.
+- [x] Compile in Unity; the logic, UI contract, EditMode and PlayMode checks run in batch mode.
+- [ ] Field test with a small group in a bounded campus area.
 
 ## 6. Scale and AR
 

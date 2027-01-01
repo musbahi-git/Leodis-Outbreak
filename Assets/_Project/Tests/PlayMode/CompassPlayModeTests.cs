@@ -70,6 +70,8 @@ namespace LeodisOutbreak.Tests
 
             VisualElement mapHost = document.rootVisualElement.Q<VisualElement>("radar-host");
             Assert.IsNotNull(mapHost, "Bootstrap.uxml has no radar-host");
+            mapHost.style.width = 1000f;
+            mapHost.style.height = 968f;
 
             var map = new RadarView();
             mapHost.Add(map);
@@ -88,17 +90,39 @@ namespace LeodisOutbreak.Tests
             List<Label> labels = map.Query<Label>().ToList();
             List<string> texts = labels.Select(label => label.text).ToList();
             CollectionAssert.Contains(texts, "LEEDS / VECTOR MAP", "the map identifies itself");
+            CollectionAssert.Contains(texts, "© OPENSTREETMAP CONTRIBUTORS", "the map carries its readable OpenStreetMap credit");
             CollectionAssert.Contains(texts, "Woodhouse Moor", "the map carries the real Woodhouse Moor landmark");
             CollectionAssert.Contains(texts, "Corn Exchange", "the map carries the real Corn Exchange landmark");
 
-            int visible = labels.Count(label => label.style.display.value == DisplayStyle.Flex);
-            Assert.GreaterOrEqual(visible, 8, "the map lays out a readable set of landmark labels");
+            List<Label> landmarks = labels
+                .Where(label => label.text != "LEEDS / VECTOR MAP" && label.text != "© OPENSTREETMAP CONTRIBUTORS")
+                .ToList();
+            Assert.AreEqual(LeedsMapData.Landmarks.Length, landmarks.Count, "every real Leeds landmark gets a label");
+
+            List<Label> visibleLandmarks = landmarks
+                .Where(label => label.style.display.value == DisplayStyle.Flex)
+                .ToList();
+            Assert.GreaterOrEqual(visibleLandmarks.Count, 8, "the map lays out a readable set of landmark labels, saw " + visibleLandmarks.Count);
+            Assert.IsTrue(labels.All(label => label.style.fontSize.value.value >= 20f), "every map caption and label stays at a readable size");
+            foreach (Label label in labels.Where(label => label.style.display.value == DisplayStyle.Flex))
+            {
+                Assert.GreaterOrEqual(label.layout.xMin, map.contentRect.xMin, label.text + " starts inside the map");
+                Assert.GreaterOrEqual(label.layout.yMin, map.contentRect.yMin, label.text + " stays below the map's top edge");
+                Assert.LessOrEqual(label.layout.xMax, map.contentRect.xMax, label.text + " stays inside the map's right edge");
+                Assert.LessOrEqual(label.layout.yMax, map.contentRect.yMax, label.text + " stays above the map's bottom edge");
+            }
 
             Label woodhouse = labels.First(label => label.text == "Woodhouse Moor");
-            Assert.GreaterOrEqual(woodhouse.layout.x, 0f, "the Woodhouse label starts inside the map");
-            Assert.GreaterOrEqual(woodhouse.layout.y, 0f, "the Woodhouse label stays below the map's top edge");
-            Assert.LessOrEqual(woodhouse.layout.xMax, map.contentRect.xMax, "the Woodhouse label stays inside the map");
-            Assert.LessOrEqual(woodhouse.layout.yMax, map.contentRect.yMax, "the Woodhouse label stays inside the map");
+            StringAssert.Contains(" · ", woodhouse.tooltip, "the landmark tooltip uses a readable separator");
+            Assert.IsFalse(woodhouse.tooltip.Contains("\u00C2"), "the landmark tooltip is not double-encoded");
+            for (int i = 0; i < visibleLandmarks.Count; i++)
+            {
+                for (int j = i + 1; j < visibleLandmarks.Count; j++)
+                {
+                    Assert.IsFalse(visibleLandmarks[i].layout.Overlaps(visibleLandmarks[j].layout),
+                        "visible landmark labels do not overlap: " + visibleLandmarks[i].text + " / " + visibleLandmarks[j].text);
+                }
+            }
         }
 
         [UnityTest]
