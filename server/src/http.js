@@ -459,6 +459,16 @@ export function createHandler({
         }
       }
 
+      let rangeStatus = null;
+      if (body.range && typeof body.range === "object") {
+        rangeStatus = session.reportRange({
+          player,
+          peerId: typeof body.range.peerId === "string" ? body.range.peerId : "",
+          distanceMetres: Number(body.range.distanceMetres),
+          now: nowMs,
+        });
+      }
+
       let rangingStatus = null;
       if (body.ranging && typeof body.ranging === "object") {
         rangingStatus = session.requestRanging({
@@ -488,6 +498,7 @@ export function createHandler({
         actionStatus,
         ranging: {
           status: rangingStatus,
+          measurement: rangeStatus,
           deliveries: session.rangingDeliveriesFor(player, viewNow),
           pending: session.pendingRangingRequests(player, viewNow),
         },

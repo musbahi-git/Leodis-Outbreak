@@ -64,7 +64,7 @@ test("ranging needs a position from both phones", () => {
 test("ranging refuses positions too old to trust", () => {
   const { session, a, b } = running();
   place(session, a, 0, T0 + 1000);
-  place(session, b, 30, T0 + 1000);
+  place(session, b, 15, T0 + 1000);
   const result = session.requestRanging({
     player: a,
     peerId: b.id,
@@ -88,7 +88,7 @@ test("a pair too far apart for the radio is refused", () => {
 test("tokens must be plausible and the peer must be someone else", () => {
   const { session, a, b } = running();
   place(session, a, 0, T0 + 1000);
-  place(session, b, 30, T0 + 1000);
+  place(session, b, 15, T0 + 1000);
   const at = T0 + 2000;
   assert.equal(session.requestRanging({ player: a, peerId: a.id, token: "t", now: at }).reason, "invalid_peer");
   assert.equal(session.requestRanging({ player: a, peerId: "", token: "t", now: at }).reason, "invalid_peer");
@@ -108,7 +108,7 @@ test("tokens must be plausible and the peer must be someone else", () => {
 test("one offer alone pairs nobody", () => {
   const { session, a, b } = running();
   place(session, a, 0, T0 + 1000);
-  place(session, b, 30, T0 + 1000);
+  place(session, b, 15, T0 + 1000);
   const result = session.requestRanging({ player: a, peerId: b.id, token: "token-from-a", now: T0 + 2000 });
   assert.deepEqual(result, { ok: true, paired: false });
   assert.deepEqual(session.rangingDeliveriesFor(a, T0 + 2000), []);
@@ -123,7 +123,7 @@ test("one offer alone pairs nobody", () => {
 test("matching offers swap tokens and each phone gets the other's", () => {
   const { session, a, b } = running();
   place(session, a, 0, T0 + 1000);
-  place(session, b, 30, T0 + 1000);
+  place(session, b, 15, T0 + 1000);
   session.requestRanging({ player: a, peerId: b.id, token: "token-from-a", now: T0 + 2000 });
   const second = session.requestRanging({ player: b, peerId: a.id, token: "token-from-b", now: T0 + 2500 });
   assert.deepEqual(second, { ok: true, paired: true });
@@ -146,7 +146,7 @@ test("matching offers swap tokens and each phone gets the other's", () => {
 test("a relayed token survives a lost response and then expires", () => {
   const { session, a, b } = running();
   place(session, a, 0, T0 + 1000);
-  place(session, b, 30, T0 + 1000);
+  place(session, b, 15, T0 + 1000);
   session.requestRanging({ player: a, peerId: b.id, token: "token-from-a", now: T0 + 2000 });
   session.requestRanging({ player: b, peerId: a.id, token: "token-from-b", now: T0 + 2500 });
 
@@ -161,12 +161,12 @@ test("a relayed token survives a lost response and then expires", () => {
 test("an unanswered offer expires instead of pairing later", () => {
   const { session, a, b } = running();
   place(session, a, 0, T0 + 1000);
-  place(session, b, 30, T0 + 1000);
+  place(session, b, 15, T0 + 1000);
   session.requestRanging({ player: a, peerId: b.id, token: "token-from-a", now: T0 + 2000 });
 
   const later = T0 + 2000 + RANGING.OfferLifetimeMs + 1000;
   place(session, a, 0, later);
-  place(session, b, 30, later);
+  place(session, b, 15, later);
   const result = session.requestRanging({ player: b, peerId: a.id, token: "token-from-b", now: later });
   assert.deepEqual(result, { ok: true, paired: false });
   assert.deepEqual(session.rangingDeliveriesFor(b, later), []);
@@ -174,4 +174,102 @@ test("an unanswered offer expires instead of pairing later", () => {
     session.pendingRangingRequests(a, later).map((request) => request.peerId),
     [b.id]
   );
+});
+
+// ----------------------------------------------------------------- measured captures
+
+/** A running session with one hunter and one runner, nobody placed yet. */
+function huntPair() {
+  const session = makeSession();
+  const a = session.join({ name: "Ahmad", now: T0 }).player;
+  const b = session.join({ name: "Sara", now: T0 }).player;
+  session.start({ now: T0, rng: () => 0 });
+  const hunter = session.playerById(a.id).role === "hunter" ? a : b;
+  const runner = hunter === a ? b : a;
+  return { session, hunter, runner };
+}
+
+/** Both phones report the same measured gap, a moment apart. */
+function measure(session, a, b, metres, at) {
+  assert.equal(session.reportRange({ player: a, peerId: b.id, distanceMetres: metres, now: at }).ok, true);
+  assert.equal(
+    session.reportRange({ player: b, peerId: a.id, distanceMetres: metres, now: at + 200 }).ok,
+    true
+  );
+}
+
+test("a measured close contact captures even when the GPS readings disagree", () => {
+  const { session, hunter, runner } = huntPair();
+  place(session, hunter, 0, T0 + 1000);
+  place(session, runner, 40, T0 + 1000);
+  measure(session, hunter, runner, 3, T0 + 2000);
+  session.tick(T0 + 2500);
+  assert.equal(session.playerById(runner.id).state, "converted");
+});
+
+test("one phone's measurement decides nothing", () => {
+  const { session, hunter, runner } = huntPair();
+  place(session, hunter, 0, T0 + 1000);
+  place(session, runner, 40, T0 + 1000);
+  assert.equal(
+    session.reportRange({ player: hunter, peerId: runner.id, distanceMetres: 3, now: T0 + 2000 }).ok,
+    true
+  );
+  session.tick(T0 + 2500);
+  assert.equal(session.playerById(runner.id).state, "active");
+});
+
+test("measurements that disagree are ignored", () => {
+  const { session, hunter, runner } = huntPair();
+  place(session, hunter, 0, T0 + 1000);
+  place(session, runner, 40, T0 + 1000);
+  session.reportRange({ player: hunter, peerId: runner.id, distanceMetres: 2, now: T0 + 2000 });
+  session.reportRange({ player: runner, peerId: hunter.id, distanceMetres: 30, now: T0 + 2100 });
+  session.tick(T0 + 2500);
+  assert.equal(session.playerById(runner.id).state, "active");
+});
+
+test("a measurement stops counting once it is old", () => {
+  const { session, hunter, runner } = huntPair();
+  place(session, hunter, 0, T0 + 1000);
+  place(session, runner, 40, T0 + 1000);
+  measure(session, hunter, runner, 3, T0 + 2000);
+  session.tick(T0 + 2000 + RANGING.MeasurementFreshMs + 1000);
+  assert.equal(session.playerById(runner.id).state, "active");
+});
+
+test("a tag lands on the measurement when the GPS readings are pessimistic", () => {
+  const { session, hunter, runner } = huntPair();
+  place(session, hunter, 0, T0 + 1000);
+  place(session, runner, 40, T0 + 1000);
+  measure(session, hunter, runner, 5, T0 + 2000);
+  const result = session.tag({ player: hunter, targetId: runner.id, now: T0 + 2500 });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(session.playerById(runner.id).state, "converted");
+});
+
+test("a tag is refused when the measurement says they are apart", () => {
+  const { session, hunter, runner } = huntPair();
+  place(session, hunter, 0, T0 + 1000);
+  place(session, runner, 5, T0 + 1000);
+  measure(session, hunter, runner, 30, T0 + 2000);
+  const result = session.tag({ player: hunter, targetId: runner.id, now: T0 + 2500 });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "too_far");
+  assert.equal(session.playerById(runner.id).state, "active");
+});
+
+test("an impossible measured distance is refused", () => {
+  const { session, hunter, runner } = huntPair();
+  const at = T0 + 2000;
+  for (const bad of [-1, 1000, Number.NaN, "3"]) {
+    const result = session.reportRange({
+      player: hunter,
+      peerId: runner.id,
+      distanceMetres: bad,
+      now: at,
+    });
+    assert.equal(result.ok, false, String(bad));
+    assert.equal(result.reason, "invalid_distance", String(bad));
+  }
 });

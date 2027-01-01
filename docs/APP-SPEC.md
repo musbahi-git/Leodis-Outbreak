@@ -349,16 +349,28 @@ So location is layered, and the layers have different jobs:
    whether the capture lands. A GPS-based capture at 12 m is a guess with a
    several-metre error bar; a ranged capture at 3 m is a measurement.
 
-The server's part is a switchboard, not a surveyor. `POST /v1/sync` accepts an
+The server's part is a switchboard and a referee. `POST /v1/sync` accepts an
 optional `ranging` object carrying this phone's discovery token and the peer it
 wants to range. Tokens are meaningless without the matching phone, are held for
 30 s, and are handed over only when both sides have offered. The server refuses an
 offer unless the hunt is running, both players are active, both positions are
-fresh, and the pair is within 60 m of each other; that gate is deliberately wider
-than the radio's useful range so a pairing already exists by the time two players
-are close enough to capture. Offers and tokens expire, at most four deliveries are
-held per player, and tokens are capped at 512 characters. The server never sees a
-distance, never stores one and never decides a capture from one.
+fresh, and the pair is within 20 m of each other. That radius is deliberately
+small: a relayed token tells each phone that the other is nearby, which is
+information this game otherwise hides, so being paired has to stay inside the
+distance where the two players could already see each other. Twenty metres still
+leaves room for the session to establish before a capture at 12 m. Offers and
+tokens expire, at most four deliveries are held per player, and tokens are capped
+at 512 characters.
+
+A paired phone also reports what it measured, through an optional `range` object
+carrying the peer and the distance in metres. A capture then needs both phones to
+have reported recently and to agree: the server uses the larger of the two
+distances, so a capture only lands when both phones say they are close. One
+phone's word alone changes nothing, a stale report changes nothing, and a pair of
+reports that disagree by more than 5 m is ignored as untrustworthy. When there is
+no usable measured pair the server falls back to comparing GPS positions exactly
+as it did before. That is the whole trust model: a single client cannot force a
+capture, and colluding clients can only cheat themselves.
 
 Using it on a device has constraints worth writing down before anyone builds the
 plugin:
@@ -379,12 +391,20 @@ plugin:
 - Nothing here is cross-platform in the same way: Android UWB exists but is far
   less uniform, so a mixed-device hunt falls back to GPS for captures.
 
-Status: the server side is built and covered by tests — nine session-level cases
-and one full HTTP round trip, run as part of the server suite. The iOS plugin and
-the Unity bridge that would drive it are **not built**, so no build of this app can
-range anything yet, and no claim is made that it does. That work needs a device
-build to test against, which is the same blocker as the rest of the on-device
-work.
+Status: the server side is built and covered by tests — sixteen session-level
+cases and one full HTTP round trip, covering the relay gate, pairing, expiry,
+measured captures, disagreement and staleness. The client side now exists in three
+pieces: `RangingPolicy` decides which nearby player is worth measuring and whether
+a measurement is current (13 assertions in the headless logic check); the C# bridge
+forwards to the iOS plugin and compiles as part of the Unity project; and
+`Assets/Plugins/iOS/LeodisRanging.mm` is the Nearby Interaction plugin itself.
+
+The plugin has **never been compiled**, because this machine has no Xcode. It is
+written against Apple's documented API and reviewed, but the first macOS build is
+what will actually test it — expect to fix something there. Until a device build
+runs and two phones measure each other, no claim is made that any of this ranges
+anything. The Unity side degrades honestly: where the radio is unavailable it
+reports no support, sends no offers and never fabricates a distance.
 
 Sources: [Apple UWB device list](https://support.apple.com/en-gb/109512),
 [Nearby Interaction sessions](https://developer.apple.com/documentation/nearbyinteraction/initiating-and-maintaining-a-session),

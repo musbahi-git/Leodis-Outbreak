@@ -4,6 +4,7 @@ using System.Text;
 using LeodisOutbreak.Core;
 using LeodisOutbreak.Demo;
 using LeodisOutbreak.Location;
+using LeodisOutbreak.Ranging;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -62,6 +63,8 @@ namespace LeodisOutbreak.Net
         private bool _polling;
         private Coroutine _pollRoutine;
         private int _consecutiveFailures;
+        private readonly IRangingProvider _ranging = new NativeRangingProvider();
+        private string _pendingReciprocalPeerId = string.Empty;
 
         /// <summary>Sets the server base URL, for example <c>https://example.com</c>.</summary>
         public void Configure(string baseUrl)
@@ -262,6 +265,8 @@ namespace LeodisOutbreak.Net
             _lastSeq = 0;
             _consecutiveFailures = 0;
             StatusMessage = string.Empty;
+            _ranging.Stop();
+            _pendingReciprocalPeerId = string.Empty;
 
             _view.Phase = SessionPhase.Lobby;
             _view.Outcome = SessionOutcome.Undecided;
@@ -354,6 +359,40 @@ namespace LeodisOutbreak.Net
                 body.Append('}');
             }
 
+            // Offer a token when a measurement is worth setting up: either the server
+            // says someone nearby asked, or an opponent is visible inside the pairing
+            // radius. Everything here is a request; the server decides who may pair.
+            if (_ranging.IsSupported && string.IsNullOrEmpty(_ranging.PeerId))
+            {
+                string peer = _pendingReciprocalPeerId;
+                if (string.IsNullOrEmpty(peer))
+                {
+                    PlayerView? target = RangingPolicy.NearestOpponent(_view);
+                    if (target.HasValue)
+                    {
+                        peer = target.Value.Id;
+                    }
+                }
+
+                string token = _ranging.LocalToken;
+                if (!string.IsNullOrEmpty(peer) && !string.IsNullOrEmpty(token))
+                {
+                    body.Append(",\"ranging\":{\"peerId\":").Append(Json.Str(peer));
+                    body.Append(",\"token\":").Append(Json.Str(token)).Append('}');
+                }
+            }
+
+            float measuredMetres;
+            double measuredAge;
+            string measuredPeer = _ranging.PeerId;
+            if (!string.IsNullOrEmpty(measuredPeer) &&
+                _ranging.TryGetDistance(out measuredMetres, out measuredAge) &&
+                RangingPolicy.IsMeasurementUsable(measuredMetres, measuredAge))
+            {
+                body.Append(",\"range\":{\"peerId\":").Append(Json.Str(measuredPeer));
+                body.Append(",\"distanceMetres\":").Append(Json.Num(measuredMetres)).Append('}');
+            }
+
             body.Append('}');
 
             int status = -1;
@@ -390,6 +429,52 @@ namespace LeodisOutbreak.Net
 
             StatusMessage = string.Empty;
             ApplySnapshot(sync.snapshot);
+            ApplyRanging(sync.ranging);
+        }
+
+        /// <summary>
+        /// Reacts to the server's ranging answer: answer an invitation, accept a paired
+        /// token, and forget requests that have gone away. Nothing here decides a
+        /// capture; it only moves tokens between phones through the server.
+        /// </summary>
+        private void ApplyRanging(RangingDto ranging)
+        {
+            if (ranging == null)
+            {
+                return;
+            }
+
+            if (ranging.pending != null)
+            {
+                _pendingReciprocalPeerId = ranging.pending.Count > 0 && string.IsNullOrEmpty(_ranging.PeerId)
+                    ? ranging.pending[0].peerId ?? string.Empty
+                    : string.Empty;
+            }
+
+            if (ranging.deliveries == null || ranging.deliveries.Count == 0)
+            {
+                return;
+            }
+
+            for (int i = 0; i < ranging.deliveries.Count; i++)
+            {
+                RangingDeliveryDto delivery = ranging.deliveries[i];
+                if (delivery == null || string.IsNullOrEmpty(delivery.peerId) || string.IsNullOrEmpty(delivery.token))
+                {
+                    continue;
+                }
+
+                // A repeated delivery for the peer already being measured is not news.
+                if (_ranging.PeerId == delivery.peerId)
+                {
+                    continue;
+                }
+
+                if (_ranging.Start(delivery.peerId, delivery.token))
+                {
+                    _pendingReciprocalPeerId = string.Empty;
+                }
+            }
         }
 
         // ------------------------------------------------------------------ mapping
@@ -407,6 +492,12 @@ namespace LeodisOutbreak.Net
             if (snapshot.config != null && snapshot.config.revealIntervalSeconds > 1f)
             {
                 RevealIntervalSeconds = snapshot.config.revealIntervalSeconds;
+            }
+
+            // Ranging only means anything while the hunt is on.
+            if (_view.Phase != SessionPhase.Running && !string.IsNullOrEmpty(_ranging.PeerId))
+            {
+                _ranging.Stop();
             }
 
             _view.Players.Clear();

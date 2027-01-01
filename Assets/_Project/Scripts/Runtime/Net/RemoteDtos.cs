@@ -154,12 +154,49 @@ namespace LeodisOutbreak.Net
     }
 
     [Serializable]
+    public sealed class RangingStatusDto
+    {
+        public bool ok;
+        public bool paired;
+        public string reason;
+    }
+
+    [Serializable]
+    public sealed class RangingDeliveryDto
+    {
+        public string peerId;
+        public string token;
+        public float ageSeconds;
+    }
+
+    [Serializable]
+    public sealed class RangingPendingDto
+    {
+        public string peerId;
+        public float ageSeconds;
+    }
+
+    /// <summary>
+    /// The server's answer on phone-to-phone ranging: what happened to the offer this
+    /// request carried, which peer tokens are waiting, and who is waiting on ours.
+    /// </summary>
+    [Serializable]
+    public sealed class RangingDto
+    {
+        public RangingStatusDto status;
+        public RangingStatusDto measurement;
+        public List<RangingDeliveryDto> deliveries = new List<RangingDeliveryDto>();
+        public List<RangingPendingDto> pending = new List<RangingPendingDto>();
+    }
+
+    [Serializable]
     public sealed class SyncResponseDto
     {
         public bool ok;
         public bool unchanged;
         public PositionStatusDto positionStatus;
         public ActionStatusDto actionStatus;
+        public RangingDto ranging;
         public SnapshotDto snapshot;
     }
 }

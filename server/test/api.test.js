@@ -392,10 +392,10 @@ test("ranging tokens are relayed over HTTP between two close players", async () 
     });
 
   const [a, b] = players;
-  // 30 m apart: close enough to range, well outside the 12 m capture radius.
+  // 15 m apart: close enough to range, outside the 12 m capture radius.
   const placedA = await sync(a, { position: { ...north(200), accuracy: 5 } });
   assert.equal(placedA.json.positionStatus.accepted, true, placedA.text);
-  const placedB = await sync(b, { position: { ...north(230), accuracy: 5 } });
+  const placedB = await sync(b, { position: { ...north(215), accuracy: 5 } });
   assert.equal(placedB.json.positionStatus.accepted, true, placedB.text);
 
   const offered = await sync(a, { ranging: { peerId: b.playerId, token: "token-from-a" } });

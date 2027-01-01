@@ -52,17 +52,38 @@ const EVENTS_PER_SNAPSHOT = 40;
 export const RANGING = Object.freeze({
   /**
    * How far apart two players may be, on their reported GPS, and still have
-   * their tokens relayed. UWB itself wants a few metres, but a session takes a
-   * moment to establish, so the gate is deliberately generous: the pairing
-   * should already exist by the time the players are close enough to measure.
+   * their tokens relayed. A relayed token tells each phone that the other is
+   * nearby, which is information this game otherwise hides, so the gate stays
+   * inside the distance where the two players could already see each other. It
+   * still leaves room for the session to establish before a capture at 12 m.
    */
-  MaxSeparationMetres: 60,
+  MaxSeparationMetres: 20,
   /** How long an unanswered offer stands before it is forgotten. */
   OfferLifetimeMs: 30000,
   /** Ceiling on a discovery token; real ones are a few dozen bytes of base64. */
   MaxTokenLength: 512,
   /** Deliveries held per player. More than a couple is a client misbehaving. */
   MaxDeliveries: 4,
+  /**
+   * How long a measured distance counts as current. A phone reports its range
+   * about once a second, so anything older than a few seconds describes a
+   * moment that has passed.
+   */
+  MeasurementFreshMs: 3000,
+  /**
+   * Slack allowed on a measured distance when deciding a capture, covering the
+   * radio's own noise and the timing gap between the two reports.
+   */
+  CaptureToleranceMetres: 1.5,
+  /**
+   * How far apart two phones' measurements of the same gap may be before the
+   * pair is treated as unmeasured. Beyond this something is wrong — a spoofed
+   * reading, or one phone ranging a different target — and the safe answer is
+   * to fall back to GPS rather than believe either of them.
+   */
+  MaxDisagreementMetres: 5,
+  /** Sanity ceiling on a reported distance; nothing in this game is 100 m apart and paired. */
+  MaxRangeMetres: 100,
 });
 /** Position broadcasts to other clients are capped to this cadence. */
 const POSITION_BROADCAST_INTERVAL_MS = 800;
@@ -118,6 +139,7 @@ export class Session {
     this.lastPositionBroadcastAt = 0;
     this.ranging = new Map();
     this.rangingDeliveries = new Map();
+    this.ranges = new Map();
     this._waiters = new Set();
     this._connectedCountHint = 0;
   }
@@ -567,11 +589,19 @@ export class Session {
         if (runner.state !== PLAYER_STATE.Active) {
           break;
         }
-        const distance = distanceMetres(
-          { lat: runner.lat, lon: runner.lon },
-          { lat: hunter.lat, lon: hunter.lon }
-        );
-        if (distance <= this.config.captureRadiusMetres) {
+        // A measured gap beats two GPS fixes added together, but only when both
+        // phones reported one recently enough to describe this moment.
+        const measured = this._rangedMeasurement(runner, hunter, now);
+        const distance = measured.decided
+          ? measured.metres
+          : distanceMetres(
+              { lat: runner.lat, lon: runner.lon },
+              { lat: hunter.lat, lon: hunter.lon }
+            );
+        const limit =
+          this.config.captureRadiusMetres +
+          (measured.decided ? RANGING.CaptureToleranceMetres : 0);
+        if (distance <= limit) {
           this._capture(runner, hunter, "close contact", now);
         }
       }
@@ -599,11 +629,17 @@ export class Session {
     if (!this.positionIsFresh(target, now)) {
       return { ok: false, reason: "target_position_is_stale" };
     }
-    const distance = distanceMetres(
-      { lat: player.lat, lon: player.lon },
-      { lat: target.lat, lon: target.lon }
-    );
-    if (distance > this.config.captureRadiusMetres) {
+    const measured = this._rangedMeasurement(player, target, now);
+    const distance = measured.decided
+      ? measured.metres
+      : distanceMetres(
+          { lat: player.lat, lon: player.lon },
+          { lat: target.lat, lon: target.lon }
+        );
+    const limit =
+      this.config.captureRadiusMetres +
+      (measured.decided ? RANGING.CaptureToleranceMetres : 0);
+    if (distance > limit) {
       return { ok: false, reason: "too_far", distanceMetres: Math.round(distance) };
     }
     this._capture(target, player, "tag", now);
@@ -708,6 +744,74 @@ export class Session {
     return requests;
   }
 
+  /**
+   * Records the distance this phone measured to a peer, as reported by its
+   * ultra-wideband session. A capture later needs one of these from each phone;
+   * a single report is kept but changes nothing on its own.
+   */
+  reportRange({ player, peerId, distanceMetres, now }) {
+    if (this.phase !== PHASE.Running) {
+      return { ok: false, reason: "not_running" };
+    }
+    if (player.state !== PLAYER_STATE.Active) {
+      return { ok: false, reason: "not_playing" };
+    }
+    if (typeof peerId !== "string" || peerId.length === 0 || peerId === player.id) {
+      return { ok: false, reason: "invalid_peer" };
+    }
+    const peer = this.players.get(peerId);
+    if (!peer) {
+      return { ok: false, reason: "peer_not_found" };
+    }
+    if (peer.state !== PLAYER_STATE.Active) {
+      return { ok: false, reason: "peer_not_playing" };
+    }
+    if (
+      typeof distanceMetres !== "number" ||
+      !Number.isFinite(distanceMetres) ||
+      distanceMetres < 0 ||
+      distanceMetres > RANGING.MaxRangeMetres
+    ) {
+      return { ok: false, reason: "invalid_distance" };
+    }
+
+    const key = player.id < peer.id ? `${player.id}|${peer.id}` : `${peer.id}|${player.id}`;
+    const entry = this.ranges.get(key) ?? {};
+    entry[player.id] = { distanceMetres, at: now };
+    this.ranges.set(key, entry);
+    return { ok: true };
+  }
+
+  /**
+   * The measured gap between two players, when both phones have reported one
+   * recently and the two reports agree. The larger of the two is used, so a
+   * capture needs both phones to say they are close. Anything else — one report,
+   * a stale report, a wild disagreement — is not decided, and the caller falls
+   * back to GPS.
+   */
+  _rangedMeasurement(a, b, now) {
+    const key = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
+    const entry = this.ranges.get(key);
+    if (!entry) {
+      return { decided: false };
+    }
+    const fromA = entry[a.id];
+    const fromB = entry[b.id];
+    if (!fromA || !fromB) {
+      return { decided: false };
+    }
+    if (
+      now - fromA.at > RANGING.MeasurementFreshMs ||
+      now - fromB.at > RANGING.MeasurementFreshMs
+    ) {
+      return { decided: false };
+    }
+    if (Math.abs(fromA.distanceMetres - fromB.distanceMetres) > RANGING.MaxDisagreementMetres) {
+      return { decided: false };
+    }
+    return { decided: true, metres: Math.max(fromA.distanceMetres, fromB.distanceMetres) };
+  }
+
   _deliverRanging(playerId, entry) {
     const list = this.rangingDeliveries.get(playerId) ?? [];
     list.push(entry);
@@ -729,6 +833,14 @@ export class Session {
         this.rangingDeliveries.delete(playerId);
       } else {
         this.rangingDeliveries.set(playerId, kept);
+      }
+    }
+    for (const [key, entry] of this.ranges) {
+      const live = Object.values(entry).some(
+        (report) => now - report.at <= RANGING.MeasurementFreshMs
+      );
+      if (!live) {
+        this.ranges.delete(key);
       }
     }
   }

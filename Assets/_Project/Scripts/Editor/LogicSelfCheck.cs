@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using LeodisOutbreak.Core;
 using LeodisOutbreak.Location;
+using LeodisOutbreak.Ranging;
 using UnityEditor;
 using UnityEngine;
 
@@ -39,6 +40,7 @@ namespace LeodisOutbreak.EditorTools
             CheckGeoMath();
             CheckPositionFilter();
             CheckLocationPresentation();
+            CheckRangingPolicy();
 
             string summary = _checks + " checks, " + _failures + " failed";
             if (_failures == 0)
@@ -252,7 +254,63 @@ namespace LeodisOutbreak.EditorTools
             EqualEnum(LocationTone.Bad, LocationPresentation.Tone(stale), "an old fix is a problem");
         }
 
+        private static void CheckRangingPolicy()
+        {
+            // A runner sees hunters live, so the closest hunter is the one worth measuring.
+            var view = new SessionView { Phase = SessionPhase.Running };
+            view.Players.Add(RangingPlayer("me", "Me", PlayerRole.Runner, true, Vector2.zero));
+            view.Players.Add(RangingPlayer("h1", "Hunter One", PlayerRole.Hunter, false, new Vector2(10f, 0f)));
+            view.Players.Add(RangingPlayer("h2", "Hunter Two", PlayerRole.Hunter, false, new Vector2(5f, 0f)));
+            view.Players.Add(RangingPlayer("r2", "Runner Two", PlayerRole.Runner, false, new Vector2(1f, 0f)));
+
+            PlayerView? nearest = RangingPolicy.NearestOpponent(view);
+            Equal(true, nearest.HasValue, "ranging finds an opponent to measure");
+            Equal("h2", nearest.Value.Id, "ranging picks the closest opponent, never a team-mate");
+
+            // Beyond the pairing radius there is nothing worth asking the server about.
+            var far = new SessionView { Phase = SessionPhase.Running };
+            far.Players.Add(RangingPlayer("me", "Me", PlayerRole.Runner, true, Vector2.zero));
+            far.Players.Add(RangingPlayer(
+                "h1",
+                "Hunter One",
+                PlayerRole.Hunter,
+                false,
+                new Vector2(RangingPolicy.PairingRadiusMetres + 5f, 0f)));
+            Equal(false, RangingPolicy.NearestOpponent(far).HasValue, "ranging ignores opponents beyond the pairing radius");
+
+            // No local player, or nobody else, means no offer.
+            Equal(false, RangingPolicy.NearestOpponent(new SessionView()).HasValue, "ranging needs a local player");
+            var alone = new SessionView { Phase = SessionPhase.Running };
+            alone.Players.Add(RangingPlayer("me", "Me", PlayerRole.Runner, true, Vector2.zero));
+            Equal(false, RangingPolicy.NearestOpponent(alone).HasValue, "ranging alone finds nobody");
+
+            // A distance is only usable when it is real and recent.
+            Equal(true, RangingPolicy.IsMeasurementUsable(3.2f, 0.4d), "a fresh measured distance is usable");
+            Equal(false, RangingPolicy.IsMeasurementUsable(-1f, 0.4d), "a missing distance is not usable");
+            Equal(false, RangingPolicy.IsMeasurementUsable(3.2f, 9d), "a stale distance is not usable");
+            Equal(false, RangingPolicy.IsMeasurementUsable(float.NaN, 0d), "a NaN distance is not usable");
+            Equal(false, RangingPolicy.IsMeasurementUsable(200f, 0d), "an implausible distance is not usable");
+
+            // Wording stays exact and culture-independent.
+            Equal("3.2 m", RangingPolicy.Describe(3.24f), "a short distance reads to 10 cm");
+            Equal("14 m", RangingPolicy.Describe(13.6f), "a longer distance reads in whole metres");
+            Equal("distance unknown", RangingPolicy.Describe(-1f), "an unknown distance says so");
+        }
+
         // ------------------------------------------------------------------ helpers
+
+        private static PlayerView RangingPlayer(string id, string name, PlayerRole role, bool local, Vector2 position)
+        {
+            return new PlayerView
+            {
+                Id = id,
+                DisplayName = name,
+                Role = role,
+                IsLocalPlayer = local,
+                KnownPosition = position,
+                HasKnownPosition = true
+            };
+        }
 
         private static SessionView RunningView(PlayerRole role, bool captured, bool withLocalPlayer)
         {
