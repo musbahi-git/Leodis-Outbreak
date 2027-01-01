@@ -252,9 +252,9 @@ compare-and-set is the correctness guard when a lock expires, a process pauses, 
 outlives the lock TTL.
 
 Lock TTL is five seconds by default. No third-party I/O, push delivery or long wait may happen while
-the lock is held. The mutation callback is CPU-only and bounded; the surrounding Redis reads,
-compare-and-set and lock release are the only I/O. If a future game rule needs external I/O, it
-moves outside this critical section.
+the lock is held. The mutation callback is CPU-only and bounded; all I/O in the mutation path is to
+Redis, including lock acquisition and release, state reads, compare-and-set and the change publish.
+If a future game rule needs external I/O, it moves outside this critical section.
 
 A compare-and-set failure means the attempt did not commit, so re-applying the callback to the
 latest state is safe for the current game methods. Mutation callbacks must be free of external
