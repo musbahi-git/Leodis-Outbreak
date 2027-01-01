@@ -11,7 +11,7 @@ version: 2.1
 jobs:
   build-unsigned-ipa:
     macos:
-      xcode: 26.6.0
+      xcode: "26.6"
     resource_class: m4pro.medium
     steps:
       - checkout
@@ -34,12 +34,13 @@ jobs:
             echo "4ee04b929f71aa7ed36379fd71c97c0e74602a6169013debc79b2b2205e44620  /tmp/leodis-ios-xcode.zip" | shasum -a 256 -c -
 
       - run:
-          name: Extract Xcode project
+          name: Reconstruct and verify the Unity export from 5cfc4df
           command: |
-            mkdir -p /tmp/proj
-            unzip -q /tmp/leodis-ios-xcode.zip -d /tmp/proj
+            python3 .circleci/restore_ios.py /tmp/leodis-ios-xcode.zip ci/ios-project/leodis-5cfc4df-update.zip /tmp/proj/iOS
             ls -la /tmp/proj
             test -d /tmp/proj/iOS/Unity-iPhone.xcodeproj
+            grep -q 'NearbyInteraction.framework' /tmp/proj/iOS/Unity-iPhone.xcodeproj/project.pbxproj
+            grep -q 'LeodisRanging.mm in Sources' /tmp/proj/iOS/Unity-iPhone.xcodeproj/project.pbxproj
             du -sh /tmp/proj/iOS
 
       - run:
@@ -63,6 +64,7 @@ jobs:
           name: Build with xcodebuild
           no_output_timeout: 45m
           command: |
+            set -eo pipefail
             cd /tmp/proj/iOS
             xcodebuild \
               -project Unity-iPhone.xcodeproj \
@@ -84,17 +86,24 @@ jobs:
       - run:
           name: Package unsigned IPA
           command: |
-            APP=$(find /tmp/dd/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
-            if [ -z "$APP" ]; then
-              echo "No .app bundle produced"
-              exit 1
-            fi
+            set -eo pipefail
+            set -- /tmp/dd/Build/Products/Release-iphoneos/*.app
+            test "$#" = 1 && test -d "$1" || { echo "Expected one built iOS app"; exit 1; }
+            APP="$1"
             echo "Packaging: $APP"
-            rm -rf /tmp/ipa
+            INFO="$APP/Info.plist"
+            test "$(plutil -extract CFBundleIdentifier raw "$INFO")" = com.musbahi.leodisoutbreak
+            test "$(plutil -extract DTPlatformName raw "$INFO")" = iphoneos
+            test -n "$(plutil -extract NSLocationWhenInUseUsageDescription raw "$INFO")"
+            test -n "$(plutil -extract NSNearbyInteractionUsageDescription raw "$INFO")"
+            BIN=$(plutil -extract CFBundleExecutable raw "$INFO")
+            lipo "$APP/$BIN" -verify_arch arm64
+            test -f "$APP/Frameworks/UnityFramework.framework/UnityFramework"
             mkdir -p /tmp/ipa/Payload
             cp -R "$APP" /tmp/ipa/Payload/
             cd /tmp/ipa
             zip -qry /tmp/LeodisOutbreak-unsigned.ipa Payload
+            unzip -tq /tmp/LeodisOutbreak-unsigned.ipa
             ls -l /tmp/LeodisOutbreak-unsigned.ipa
             shasum -a 256 /tmp/LeodisOutbreak-unsigned.ipa
 
@@ -105,7 +114,6 @@ jobs:
       - store_artifacts:
           path: /tmp/xcodebuild.log
           destination: xcodebuild.log
-          when: always
 
 workflows:
   ios-unsigned-build:
