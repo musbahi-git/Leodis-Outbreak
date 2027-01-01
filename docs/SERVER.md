@@ -130,6 +130,14 @@ All optional, read from the environment at start-up.
 | `VAPID_PRIVATE_KEY` | generated | Private half of the Web Push key pair, base64url. Never sent to a client and never logged. |
 | `VAPID_SUBJECT` | the project URL | Contact URI for the push service, either `mailto:` or an `https:` URL. |
 
+### Multi-instance mode
+
+The current server is single-instance: sessions, long-poll waiters and admin tokens live in
+process memory, and `DATA_DIR` is local to the instance. Do not run more than one instance against
+the same public URL. A Redis-compatible shared-store design, including its proposed configuration,
+is in [`MULTI-INSTANCE.md`](MULTI-INSTANCE.md); it is not implemented, so the variables above are
+the complete current configuration.
+
 ### Snapshot durability
 
 Every save writes a version 2 envelope: a SHA-256 checksum over the payload plus the payload

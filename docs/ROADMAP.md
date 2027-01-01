@@ -98,8 +98,11 @@ device steps wait for the signed iOS build.
 - [x] Deployed load test on Render's free instance: 100 players held 100 syncs per second with zero
       errors and p95 505 ms; 250 players fell to 122 syncs per second at p95 2.8 s, so the free plan
       does not meet the 250-player target at 1 Hz.
-- [ ] For a 250-player event, move to a larger instance or add a shared session store and multiple
-      instances. Today sessions live in one process.
+- [x] Design a shared session store and multi-instance backend: Redis-compatible authoritative
+      sessions, per-session locking and compare-and-set, cross-instance long polls and tick leases
+      (see [`MULTI-INSTANCE.md`](MULTI-INSTANCE.md)). Design only; not implemented.
+- [ ] Implement the shared store and pass the two-instance, failure and 250-player load tests
+      before raising the instance count. Today sessions live in one process.
 - Optional AR mode (AR Foundation with ARKit/ARCore providers): hunters "blink through walls"
   using only data the backend is allowed to reveal. Baseline builds keep "Requires ARKit
   support" off.

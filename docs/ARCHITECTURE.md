@@ -78,8 +78,9 @@ needs no build step. `docs/SERVER.md` is the API reference and the deployment gu
   recovery, the browser client, ranging and the installable app manifest.
 - `tools/loadtest.js` — load-test players for local or deployed load checks.
 
-Sessions live in one process. There is no shared store, so the service must run as a single
-instance until that changes.
+Sessions currently live in one process. There is no shared store, so the deployed service must
+run as a single instance. A Redis-compatible shared store and stateless HTTP tier are designed in
+[`MULTI-INSTANCE.md`](MULTI-INSTANCE.md), but that design is not implemented.
 
 ## Two clients, one contract
 
@@ -201,6 +202,6 @@ set-up is reproducible on any machine or in the cloud.
 ## Deliberately not here yet
 
 Push notifications from the Unity client (the server and browser client already implement Web
-Push), background location while the screen is locked, AR, a Cesium or authored 3D
-map inside Unity, and a multi-instance backend. The browser client already has a real 3D map;
-see `docs/ROADMAP.md`.
+Push), background location while the screen is locked, AR, and a Cesium or authored 3D map inside
+Unity. A multi-instance backend is designed in [`MULTI-INSTANCE.md`](MULTI-INSTANCE.md) but is not
+implemented. The browser client already has a real 3D map; see `docs/ROADMAP.md`.

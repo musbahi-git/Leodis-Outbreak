@@ -31,6 +31,7 @@ Captured runners become hunters.
 | First Android cloud build | Next |
 | First iOS cloud build | Blocked on Apple Developer Program enrolment, see `docs/IOS-RELEASE.md` |
 | Cesium or authored 3D map inside Unity | Later; the browser client already uses real geodata, see `docs/ROADMAP.md` |
+| Multi-instance backend | Design only, see `docs/MULTI-INSTANCE.md`; the current service must stay single-instance |
 
 Native iOS work is paused until the Apple Developer account is available. The browser playtest
 stays live at <https://leodis-outbreak.onrender.com/play>. Render's free tier sleeps after
@@ -155,6 +156,7 @@ a local server reached over the LAN. `docs/SERVER.md` covers both, including dep
 
 - `docs/ARCHITECTURE.md` — how the app and server are structured and why hidden runner positions never leave the server.
 - `docs/SERVER.md` — API reference, configuration, deployment and load-test numbers.
+- `docs/MULTI-INSTANCE.md` — proposed shared session store and stateless multi-instance design; not implemented.
 - `docs/IPHONE-PLAYTEST.md` — the Safari route, installable Home Screen app, iPhone location settings and native-build options.
 - `docs/IOS-RELEASE.md` — the exact Apple account, signing and install steps, and what they cost.
 - `docs/ANDROID-RELEASE.md` — the APK build routes, install steps and cleartext-HTTP note.
