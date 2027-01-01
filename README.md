@@ -17,7 +17,7 @@ Captured runners become hunters.
 | Unity project, Git, GitHub, Build Automation linked | Done |
 | Bootstrap screen (title, `Ready` → `Started`) | Done, rebuilt on UI Toolkit |
 | On-device demo mode with synthetic players, reveals, captures, stylised 2D map | Implemented, awaiting device test |
-| Authoritative game server (59 tests, 300-player local load test) | Done, not deployed |
+| Authoritative game server (60 tests, 300-player local load test) | Done, not deployed |
 | Browser play client at `/play`, served by the game server | Working: hosted, joined, started, played and ended in a real browser |
 | Server tests in GitHub Actions (Node 20 and 22) | Workflow added; GitHub is not starting jobs because the account is locked for a billing issue |
 | Unity online client: host/join, GPS, long-poll sync, practice mode | Written, not compiled or device-tested |
@@ -29,7 +29,7 @@ Captured runners become hunters.
 
 Nothing in the online path has run on a phone yet, and the Unity project has not been compiled
 since the networking code was added. The browser client at `/play` has been driven end to end in
-Chrome — hosted, joined from a second tab, started, location simulated, ended — so the server and
+Chrome — hosted, joined from a second tab, started, played with real browser geolocation, ended — so the server and
 the HTTP contract it shares with Unity are exercised. Treat the Unity client as ready for its
 first editor compile, not as proven.
 
@@ -90,7 +90,7 @@ docs/                           architecture, server API, roadmap, decisions, wo
 
 ```bash
 cd server
-node --test test/        # 59 tests
+node --test test/        # 60 tests
 node src/index.js        # http://localhost:8080
 ```
 
@@ -100,8 +100,9 @@ separate deployment and no App Store or signing step.
 
 Then set the server address on the `App` object in the Bootstrap scene (**Server Url Override**),
 or change `GameConfig.DefaultServerUrl`. Host a game to get a six-character code, and join that
-code from a second device. With one player the client starts a practice session with no hunters,
-so the whole online loop can be tested on one phone.
+code from a second device. A hunt needs two players: the browser client keeps Start disabled until
+then, while the Unity client still offers a solo practice session with no hunters for a one-phone
+field test.
 
 The phone cannot reach `localhost`, and iOS blocks plain HTTP unless **Allow downloads over HTTP**
 is enabled for a debug build, so the realistic first online test is the deployed HTTPS server or

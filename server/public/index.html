@@ -154,8 +154,6 @@
   .events { gap: 4px; font-size: 14px; color: var(--muted); }
   .events li:first-child { color: var(--text); }
 
-  .toggle { display: flex; align-items: center; gap: 10px; font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--muted); }
-  .toggle input { width: 20px; height: 20px; accent-color: var(--self); }
 
   @media (min-width: 480px) { h1 { font-size: 48px; } }
 </style>
@@ -201,7 +199,6 @@
     </svg>
     <p class="note" id="game-caption">Waiting for a position.</p>
     <ul class="events" id="events"></ul>
-    <label class="toggle"><input type="checkbox" id="simulate"> Simulate my location</label>
     <button id="end" class="ghost">End session</button>
   </section>
 

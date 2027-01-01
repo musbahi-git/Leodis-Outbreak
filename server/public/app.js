@@ -8,9 +8,8 @@ import {
   roleLabel,
   phaseLabel,
   outcomeLabel,
-  describePosition,
   summarisePlayers,
-  simulatedPosition,
+  positionCaption,
   normaliseCode,
   isCompleteCode,
   countLabel,
@@ -42,7 +41,6 @@ const els = {
   mapSelf: $("map-self"),
   gameCaption: $("game-caption"),
   events: $("events"),
-  simulate: $("simulate"),
   endButton: $("end"),
   endResult: $("end-result"),
   endSummary: $("end-summary"),
@@ -62,8 +60,6 @@ const state = {
   area: null,
   fix: null,
   gpsNote: "",
-  simulate: false,
-  startedAt: Date.now(),
 };
 
 // ------------------------------------------------------------------ transport
@@ -120,40 +116,60 @@ function setNote(element, text) {
 // ------------------------------------------------------------------ location
 
 let watchId = null;
+let locationRequest = null;
 
+/**
+ * Starts watching the device position and resolves to whether location may be used.
+ * A refusal is a hard stop: the game is location-based, so there is no synthetic fallback.
+ */
 function startGeolocation() {
-  if (!navigator.geolocation) {
-    state.gpsNote = "This browser has no location support. Turn on Simulate.";
-    return;
-  }
+  if (locationRequest) return locationRequest;
 
-  if (watchId !== null) return;
+  locationRequest = new Promise((resolve) => {
+    if (!navigator.geolocation) {
+      state.gpsNote = "This browser has no location support, so the game cannot be played here.";
+      resolve(false);
+      return;
+    }
 
-  watchId = navigator.geolocation.watchPosition(
-    (position) => {
-      state.fix = {
-        lat: position.coords.latitude,
-        lon: position.coords.longitude,
-        accuracy: Math.round(position.coords.accuracy || 0),
-      };
-      state.gpsNote = "";
-    },
-    (error) => {
-      state.gpsNote =
-        error.code === 1
-          ? "Location permission denied. Allow it in Settings, or turn on Simulate."
-          : "Waiting for a GPS fix.";
-    },
-    { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
-  );
+    let settled = false;
+    const settle = (allowed) => {
+      if (settled) return;
+      settled = true;
+      resolve(allowed);
+    };
+
+    watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        state.fix = {
+          lat: position.coords.latitude,
+          lon: position.coords.longitude,
+          accuracy: Math.round(position.coords.accuracy || 0),
+        };
+        state.gpsNote = "";
+        settle(true);
+      },
+      (error) => {
+        if (error.code === 1) {
+          state.gpsNote =
+            "Location permission is required to play. Allow location for this site in your browser settings, then reload.";
+          // Allow another attempt, in case permission is granted without a reload.
+          locationRequest = null;
+          settle(false);
+          return;
+        }
+        // Permission was granted but there is no fix yet; keep watching.
+        state.gpsNote = "Waiting for a GPS fix.";
+        settle(true);
+      },
+      { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
+    );
+  });
+
+  return locationRequest;
 }
 
 function currentPosition() {
-  if (state.simulate && state.area) {
-    const elapsed = Math.floor((Date.now() - state.startedAt) / 1000) % 3600;
-    return simulatedPosition(state.area, elapsed);
-  }
-
   if (!state.fix) return null;
   return { lat: state.fix.lat, lon: state.fix.lon, accuracy: state.fix.accuracy };
 }
@@ -230,7 +246,17 @@ async function onJoin() {
   }
 
   els.join.disabled = true;
-  startGeolocation();
+  setStatus("Checking location...");
+
+  // Called synchronously from the tap: iOS only shows the permission prompt inside a gesture.
+  const allowed = await startGeolocation();
+  if (!allowed) {
+    setNote(els.homeNote, state.gpsNote);
+    setStatus("Ready");
+    els.join.disabled = false;
+    return;
+  }
+
   setStatus("Joining " + code + "...");
 
   try {
@@ -259,7 +285,16 @@ async function onHost() {
   }
 
   els.host.disabled = true;
-  startGeolocation();
+  setStatus("Checking location...");
+
+  const allowed = await startGeolocation();
+  if (!allowed) {
+    setNote(els.homeNote, state.gpsNote);
+    setStatus("Ready");
+    els.host.disabled = false;
+    return;
+  }
+
   setStatus("Creating a session...");
 
   try {
@@ -290,13 +325,17 @@ async function onHost() {
 async function onStart() {
   if (!state.organiserToken) return;
 
+  const players = state.view && state.view.players ? state.view.players.length : 0;
+  if (players < 2) {
+    setNote(els.lobbyNote, "A hunt needs at least two players.");
+    return;
+  }
+
   els.start.disabled = true;
   setNote(els.lobbyNote, "Starting...");
 
   try {
-    // Fewer than two players means a solo practice session: no hunters are assigned.
-    const players = state.view && state.view.players ? state.view.players.length : 1;
-    await post("/v1/sessions/" + state.code + "/start", { practice: players < 2 }, state.organiserToken);
+    await post("/v1/sessions/" + state.code + "/start", {}, state.organiserToken);
     setNote(els.lobbyNote, "Started.");
   } catch (error) {
     setNote(els.lobbyNote, error.message);
@@ -386,11 +425,15 @@ function renderLobby(snapshot) {
   }
 
   const summary = summarisePlayers(snapshot.players);
-  const waiting = summary.total === 1 ? "Waiting for more players." : summary.total + " players ready.";
-  setNote(els.lobbyNote, state.organiserToken ? waiting + " Start when everyone has joined." : waiting);
+  const enough = summary.total >= 2;
+  const note = enough
+    ? summary.total + " players ready." + (state.organiserToken ? " Start when everyone has joined." : "")
+    : "A hunt needs at least two players. Share the code.";
+  setNote(els.lobbyNote, note);
 
   if (state.organiserToken) {
     els.start.classList.toggle("hidden", snapshot.phase !== "lobby");
+    els.start.disabled = !enough;
   }
 }
 
@@ -405,17 +448,14 @@ function renderGame(snapshot) {
   renderMap(snapshot, you);
   renderEvents();
 
-  const parts = [];
-  if (you) parts.push("Your position: " + describePosition(you));
-  if (!state.simulate && state.gpsNote) parts.push(state.gpsNote);
-  if (state.simulate) parts.push("Simulated position is on.");
-  // The number and unit stay together so a narrow screen never wraps "s." onto its own line.
-  parts.push(
-    snapshot.secondsUntilNextReveal > 0
-      ? "Next reveal in " + Math.ceil(snapshot.secondsUntilNextReveal) + "\u00A0s."
-      : ""
+  setNote(
+    els.gameCaption,
+    positionCaption({
+      you,
+      gpsNote: state.gpsNote,
+      secondsUntilNextReveal: snapshot.secondsUntilNextReveal,
+    })
   );
-  setNote(els.gameCaption, parts.filter(Boolean).join(" "));
 
   els.endButton.textContent = state.organiserToken ? "End session" : "Leave game";
 }
@@ -503,10 +543,6 @@ els.leave.addEventListener("click", () => {
   leaveSession();
 });
 els.back.addEventListener("click", onBack);
-els.simulate.addEventListener("change", () => {
-  state.simulate = els.simulate.checked;
-  if (state.simulate) startGeolocation();
-});
 els.code.addEventListener("input", () => {
   els.code.value = normaliseCode(els.code.value);
 });

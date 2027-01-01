@@ -71,7 +71,7 @@ needs no build step. `docs/SERVER.md` is the API reference and the deployment gu
 - `public/` — the browser play client: `index.html`, `app.js` and a dependency-free `core.js` of
   pure helpers. Served from the same origin as the API by an explicit three-path allow-list, so
   there is no CORS layer and no separate front-end deployment.
-- `test/` — 59 tests covering geometry, the session engine, the HTTP API and the browser client.
+- `test/` — 60 tests covering geometry, the session engine, the HTTP API and the browser client.
 - `tools/loadtest.js` — simulated players for load checks.
 
 Sessions live in one process. There is no shared store, so the service must run as a single
@@ -83,7 +83,9 @@ The Unity client and the browser client are both thin renderers of the same snap
 decides a role, a reveal, a capture or a boundary elimination; they send position and intent and
 draw what comes back. That is deliberate: the browser client is not a prototype with its own
 rules, it is a second user of the production API, so testing it exercises the server the Unity
-client will talk to. `test/webclient.test.js` pins the parts of the contract the page depends on,
+client will talk to. It uses only the browser's real geolocation API: a refused permission blocks
+play rather than sending a substitute position, because a location game where a player can appear
+elsewhere is not the game. `test/webclient.test.js` pins the parts of the contract the page depends on,
 including the request sequence it performs.
 
 The browser client keeps its own event log because `POST /v1/sync` returns only events newer

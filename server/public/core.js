@@ -60,6 +60,21 @@ export function describePosition(player) {
   return age <= 1 ? "revealed just now" : "revealed " + age + " s ago";
 }
 
+/**
+ * The line under the map. A live position from the server outranks a GPS note: permission may
+ * have been denied and then granted again, and the note would otherwise stay on screen while
+ * the dot is visibly moving.
+ */
+export function positionCaption({ you, gpsNote, secondsUntilNextReveal }) {
+  const parts = [];
+  if (you) parts.push("Your position: " + describePosition(you));
+  if (gpsNote && !(you && you.positionIsLive)) parts.push(gpsNote);
+  if (secondsUntilNextReveal > 0) {
+    parts.push("Next reveal in " + Math.ceil(secondsUntilNextReveal) + "\u00A0s.");
+  }
+  return parts.join(" ");
+}
+
 /** Counts non-eliminated players by role, for the lobby and HUD. */
 export function summarisePlayers(players) {
   const summary = { runners: 0, hunters: 0, out: 0, total: 0 };
@@ -74,19 +89,6 @@ export function summarisePlayers(players) {
     }
   }
   return summary;
-}
-
-/** Wandering position for testing without GPS: a slow circle inside the play area. */
-export function simulatedPosition(area, elapsedSeconds) {
-  const radius = (area && area.radiusMetres ? area.radiusMetres : 280) * 0.35;
-  const angle = (elapsedSeconds / 90) * Math.PI * 2;
-  const metresPerDegreeLat = 111320;
-  const metresPerDegreeLon = metresPerDegreeLat * Math.cos((area.centerLat * Math.PI) / 180);
-  return {
-    lat: area.centerLat + (Math.sin(angle) * radius) / metresPerDegreeLat,
-    lon: area.centerLon + (Math.cos(angle) * radius) / metresPerDegreeLon,
-    accuracy: 5,
-  };
 }
 
 /** "1 hunter", "2 hunters": avoids the "1 runners" that plain concatenation produces. */

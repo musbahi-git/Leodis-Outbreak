@@ -3,9 +3,10 @@
 // file the phone downloads.
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
-import { distanceMetres, toLocalMetres as serverToLocalMetres } from "../src/geo.js";
+import { toLocalMetres as serverToLocalMetres } from "../src/geo.js";
 import { createHandler } from "../src/http.js";
 import { SessionStore } from "../src/store.js";
 import {
@@ -17,8 +18,8 @@ import {
   normaliseCode,
   outcomeLabel,
   phaseLabel,
+  positionCaption,
   roleLabel,
-  simulatedPosition,
   summarisePlayers,
   toLocalMetres,
   toMapPoint,
@@ -108,6 +109,35 @@ test("position captions distinguish live, revealed and hidden", () => {
   );
 });
 
+test("a live position outranks a stale GPS note", () => {
+  const nbsp = "\u00A0";
+
+  // Permission can be denied and granted again mid-session; the server's live flag is the truth,
+  // so the old note must not sit under a dot that is visibly moving.
+  assert.equal(
+    positionCaption({
+      you: { hasPosition: true, positionIsLive: true },
+      gpsNote: "Location permission is required to play.",
+      secondsUntilNextReveal: 100,
+    }),
+    "Your position: live Next reveal in 100" + nbsp + "s."
+  );
+
+  assert.equal(
+    positionCaption({
+      you: { hasPosition: false },
+      gpsNote: "Waiting for a GPS fix.",
+      secondsUntilNextReveal: 0,
+    }),
+    "Your position: position hidden Waiting for a GPS fix."
+  );
+
+  assert.equal(
+    positionCaption({ you: null, gpsNote: "", secondsUntilNextReveal: 0.4 }),
+    "Next reveal in 1" + nbsp + "s."
+  );
+});
+
 test("counts are pluralised for the end screen", () => {
   assert.equal(countLabel(1, "hunter"), "1 hunter");
   assert.equal(countLabel(2, "hunter"), "2 hunters");
@@ -182,14 +212,20 @@ test("the browser projection matches the server projection exactly", () => {
   }
 });
 
-test("the simulated position stays inside the play area", () => {
-  const area = { centerLat: 53.81083, centerLon: -1.56111, radiusMetres: 280 };
-  for (const seconds of [0, 15, 45, 90, 300]) {
-    const position = simulatedPosition(area, seconds);
-    const metres = distanceMetres({ lat: area.centerLat, lon: area.centerLon }, position);
-    assert.ok(metres <= area.radiusMetres, `simulated point ${metres} m away is outside the area`);
-    assert.equal(position.accuracy, 5);
+test("the play client has no synthetic position path", async () => {
+  // The online game is location-based. A simulation control would let a player appear somewhere
+  // they are not, so the shipped client must only use the browser's real geolocation API.
+  const files = {
+    "app.js": await readFile(new URL("../public/app.js", import.meta.url), "utf8"),
+    "core.js": await readFile(new URL("../public/core.js", import.meta.url), "utf8"),
+    "index.html": await readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+  };
+
+  for (const [name, source] of Object.entries(files)) {
+    assert.doesNotMatch(source, /simulat/i, `${name} must not contain a simulation path`);
   }
+
+  assert.match(files["app.js"], /navigator\.geolocation\.watchPosition/, "app.js must watch real GPS");
 });
 
 // ------------------------------------------------------------------ static files
@@ -228,13 +264,16 @@ test("the exact sequence the browser performs returns what it renders", async ()
   assert.equal(created.status, 201, created.text);
   const { code, organiserToken } = created.json;
 
-  const joined = await api(`/v1/sessions/${code}/join`, { method: "POST", body: { name: "Browser" } });
-  assert.equal(joined.status, 201, joined.text);
-  const playerToken = joined.json.playerToken;
+  // A real hunt needs two players: the browser disables Start until then and never asks for a
+  // practice session, so this mirrors what a host and a guest actually do.
+  const host = await api(`/v1/sessions/${code}/join`, { method: "POST", body: { name: "Browser" } });
+  assert.equal(host.status, 201, host.text);
+  const guest = await api(`/v1/sessions/${code}/join`, { method: "POST", body: { name: "Guest" } });
+  assert.equal(guest.status, 201, guest.text);
 
   const started = await api(`/v1/sessions/${code}/start`, {
     method: "POST",
-    body: { practice: true },
+    body: {},
     token: organiserToken,
   });
   assert.equal(started.status, 200, started.text);
@@ -242,7 +281,7 @@ test("the exact sequence the browser performs returns what it renders", async ()
   const synced = await api("/v1/sync", {
     method: "POST",
     body: { code, lastSeq: 0, waitMs: 0, position: { lat: 53.8109, lon: -1.5612, accuracy: 8 } },
-    token: playerToken,
+    token: host.json.playerToken,
   });
   assert.equal(synced.status, 200, synced.text);
 
@@ -257,6 +296,10 @@ test("the exact sequence the browser performs returns what it renders", async ()
   assert.ok(Array.isArray(snapshot.players));
   assert.ok(snapshot.area && typeof snapshot.area.centerLat === "number");
   assert.ok(snapshot.you && typeof snapshot.you.role === "string");
+
+  // Two players means one hunter and one runner, decided by the server.
+  const roles = snapshot.players.map((player) => player.role).sort();
+  assert.deepEqual(roles, ["hunter", "runner"]);
 
   const me = snapshot.players.find((player) => player.you);
   assert.ok(me, "the snapshot must include the caller");

@@ -13,7 +13,7 @@ exists.
 
 ```bash
 cd server
-node --test test/        # 59 tests
+node --test test/        # 60 tests
 node src/index.js        # listens on http://localhost:8080
 ```
 
@@ -53,9 +53,10 @@ from the same origin as the API means there is no CORS configuration and no seco
 
 The client speaks exactly the same HTTP contract as the Unity client (`POST /v1/sync` with
 `waitMs`, bearer player token, snapshot rendering), so a browser session exercises the real
-server. Location comes from `navigator.geolocation`; when the browser refuses permission, the
-**Simulate my location** checkbox sends a synthetic position instead, which is how the loop is
-tested on a desktop.
+server. Location comes from `navigator.geolocation` only: permission is requested inside the join
+or host tap, and a refusal blocks play with an explicit message rather than substituting a
+position. There is no simulation control. Start also stays disabled until two players have
+joined, so a browser hunt is always a real two-player game.
 
 `public/core.js` duplicates the small equirectangular projection in `src/geo.js` because the
 browser cannot import server modules. `test/webclient.test.js` asserts the two produce identical
@@ -278,7 +279,7 @@ cd server
 node --test test/
 ```
 
-59 tests, no dependencies to install first:
+60 tests, no dependencies to install first:
 
 | File | Covers |
 | --- | --- |
