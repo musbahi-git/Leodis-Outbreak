@@ -1,0 +1,4 @@
+# Compressed Unity Xcode export shipped for the macOS CI iOS build.
+# These are opaque binary chunks, so disable end-of-line conversion and text
+# diffing to guarantee the bytes survive the round trip through git intact.
+* -text -diff
