@@ -46,6 +46,7 @@
                 <ui:VisualElement class="hud__topbar-left">
                     <ui:Label name="hud-phase" text="HUNT IN PROGRESS" class="eyebrow eyebrow--accent" />
                     <ui:Label name="hud-role" text="You are a Hunter" class="hud__role" />
+                    <ui:Label name="hud-demo" text="OFFLINE DEMO" class="hud__demo hud__demo--hidden" />
                 </ui:VisualElement>
                 <ui:VisualElement class="hud__topbar-right">
                     <ui:Label name="hud-connection" text="LIVE" class="hud__connection hud__connection--live" />
@@ -129,10 +130,24 @@
                 <ui:Label text="SESSION OVER" class="eyebrow" />
                 <ui:Label name="end-result" text="Hunters win" class="title title--small" />
                 <ui:Label name="end-summary" text="" class="subtitle" />
+                <ui:Label name="end-personal" text="" class="end__personal" />
             </ui:VisualElement>
             <ui:ScrollView name="end-roster" class="end-roster" />
             <ui:VisualElement class="home__bottom">
+                <ui:Button name="end-share-button" text="Copy summary" class="button button--ghost" />
                 <ui:Button name="home-button" text="Back to home" class="button button--primary" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- END SESSION CONFIRMATION -->
+        <ui:VisualElement name="confirm-end" class="confirm confirm--hidden">
+            <ui:VisualElement class="confirm__card">
+                <ui:Label text="End the session?" class="confirm__title" />
+                <ui:Label text="This ends the hunt for everyone in the session, not just you." class="confirm__body" />
+                <ui:VisualElement class="confirm__actions">
+                    <ui:Button name="confirm-end-cancel" text="Keep playing" class="button button--ghost confirm__button" />
+                    <ui:Button name="confirm-end-yes" text="End session" class="button button--secondary confirm__button confirm__button--last" />
+                </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>
 

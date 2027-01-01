@@ -563,3 +563,103 @@
 .hud__gps--bad {
     color: var(--color-hunter);
 }
+
+/* ---------- demo label ---------- */
+
+.hud__demo {
+    font-size: 20px;
+    letter-spacing: 3px;
+    color: var(--color-runner);
+    margin-top: 8px;
+}
+
+.hud__demo--hidden {
+    display: none;
+}
+
+/* ---------- timer warning ---------- */
+
+.hud__timer {
+    transition-property: color;
+    transition-duration: 180ms;
+}
+
+.hud__timer--critical {
+    color: #FF5A6E;
+}
+
+/* ---------- reveal cue ---------- */
+
+.stat__value {
+    transition-property: color;
+    transition-duration: 220ms;
+}
+
+.stat__value--flash {
+    color: var(--color-accent);
+}
+
+/* ---------- results personal line ---------- */
+
+.end__personal {
+    font-size: 30px;
+    color: var(--color-text);
+    white-space: normal;
+    max-width: 920px;
+    margin-top: 18px;
+}
+
+/* ---------- end session confirmation ---------- */
+
+.confirm {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(4, 8, 14, 0.78);
+}
+
+.confirm--hidden {
+    display: none;
+}
+
+.confirm__card {
+    width: 84%;
+    max-width: 760px;
+    padding: 36px 36px 28px 36px;
+    background-color: var(--color-bg-raised);
+    border-radius: 28px;
+    border-width: 1px;
+    border-color: var(--color-line);
+}
+
+.confirm__title {
+    font-size: 42px;
+    -unity-font-style: bold;
+    color: var(--color-text);
+}
+
+.confirm__body {
+    font-size: 26px;
+    color: var(--color-text-muted);
+    white-space: normal;
+    margin-top: 14px;
+    margin-bottom: 26px;
+}
+
+.confirm__actions {
+    flex-direction: row;
+}
+
+.confirm__button {
+    flex-grow: 1;
+    flex-basis: 0px;
+    margin-right: 16px;
+}
+
+.confirm__button--last {
+    margin-right: 0;
+}

@@ -183,5 +183,67 @@ namespace LeodisOutbreak.Core
 
             return player.Role == PlayerRole.Runner ? 0 : 1;
         }
+
+        /// <summary>
+        /// The one line on the results screen that is about this player rather than the
+        /// session. It never guesses: a capture time is only mentioned when one was seen.
+        /// </summary>
+        public static string PersonalResult(SessionView view, string capturedAtClock)
+        {
+            if (view == null)
+            {
+                return string.Empty;
+            }
+
+            PlayerView? local = view.LocalPlayer;
+            if (!local.HasValue)
+            {
+                return "You watched this one.";
+            }
+
+            PlayerView player = local.Value;
+            if (player.IsCaptured)
+            {
+                return string.IsNullOrEmpty(capturedAtClock)
+                    ? "You were caught and joined the hunt."
+                    : "You were caught at " + capturedAtClock + " and joined the hunt.";
+            }
+
+            return player.Role == PlayerRole.Runner
+                ? "You survived the hunt."
+                : "You hunted from the start.";
+        }
+
+        /// <summary>
+        /// A short, plain-text result a player can paste into a group chat. It stays free of
+        /// markup so it reads correctly wherever it lands.
+        /// </summary>
+        public static string ShareSummary(SessionView view)
+        {
+            if (view == null)
+            {
+                return string.Empty;
+            }
+
+            int captured = 0;
+            for (int i = 0; i < view.Players.Count; i++)
+            {
+                if (view.Players[i].IsCaptured)
+                {
+                    captured++;
+                }
+            }
+
+            return "Leodis: Outbreak - " + OutcomeHeadline(view.Outcome) + "\n" +
+                Clock(view.ElapsedSeconds) + " played, " + captured + " caught, " +
+                view.CountRole(PlayerRole.Runner) + " still free, " +
+                view.RevealsPublished + " reveals";
+        }
+
+        private static string Clock(float seconds)
+        {
+            int total = (int)Math.Ceiling(Math.Max(0.0, seconds));
+            return (total / 60).ToString("00") + ":" + (total % 60).ToString("00");
+        }
     }
 }

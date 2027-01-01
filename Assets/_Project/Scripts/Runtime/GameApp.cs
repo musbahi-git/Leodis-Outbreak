@@ -41,9 +41,14 @@ namespace LeodisOutbreak
         private bool _cueStateInitialised;
         private int _lastRevealsPublished;
         private bool _lastCaptured;
+        private float _capturedAtSeconds = -1f;
+        private float _revealFlashUntil;
 
         /// <summary>How long the capture banner stays before it dismisses itself.</summary>
         private const float CaptureBannerSeconds = 7f;
+
+        /// <summary>How long the reveal stat stays highlighted after a reveal lands.</summary>
+        private const float RevealFlashSeconds = 0.9f;
 
         private UIDocument _document;
         private VisualElement _root;
@@ -77,6 +82,7 @@ namespace LeodisOutbreak
         private VisualElement _hudScreen;
         private Label _hudPhase;
         private Label _hudRole;
+        private Label _hudDemo;
         private Label _hudBrief;
         private Label _gpsStatus;
         private string _gpsText;
@@ -93,6 +99,11 @@ namespace LeodisOutbreak
         private Label _statReveal;
         private VisualElement _eventLog;
         private Button _endButton;
+
+        // End session confirmation
+        private VisualElement _confirmEnd;
+        private Button _confirmEndCancel;
+        private Button _confirmEndYes;
         private RadarView _radar;
         private CompassView _compass;
 
@@ -100,8 +111,10 @@ namespace LeodisOutbreak
         private VisualElement _endScreen;
         private Label _endResult;
         private Label _endSummary;
+        private Label _endPersonal;
         private ScrollView _endRoster;
         private string _rosterSignature;
+        private Button _endShareButton;
         private Button _homeButton;
 
         private VisualElement _safeArea;
@@ -151,6 +164,15 @@ namespace LeodisOutbreak
             {
                 HideCaptureBanner();
             }
+
+            if (_revealFlashUntil > 0f && Time.realtimeSinceStartup >= _revealFlashUntil)
+            {
+                _revealFlashUntil = 0f;
+                if (_statReveal != null)
+                {
+                    _statReveal.RemoveFromClassList("stat__value--flash");
+                }
+            }
         }
 
         // ------------------------------------------------------------------ binding
@@ -188,6 +210,7 @@ namespace LeodisOutbreak
             _hudScreen = _root.Q<VisualElement>("hud-screen");
             _hudPhase = _root.Q<Label>("hud-phase");
             _hudRole = _root.Q<Label>("hud-role");
+            _hudDemo = _root.Q<Label>("hud-demo");
             _hudBrief = _root.Q<Label>("hud-brief");
             _gpsStatus = _root.Q<Label>("gps-status");
             _hudTimer = _root.Q<Label>("hud-timer");
@@ -201,10 +224,16 @@ namespace LeodisOutbreak
             _eventLog = _root.Q<VisualElement>("event-log");
             _endButton = _root.Q<Button>("end-button");
 
+            _confirmEnd = _root.Q<VisualElement>("confirm-end");
+            _confirmEndCancel = _root.Q<Button>("confirm-end-cancel");
+            _confirmEndYes = _root.Q<Button>("confirm-end-yes");
+
             _endScreen = _root.Q<VisualElement>("end-screen");
             _endResult = _root.Q<Label>("end-result");
             _endSummary = _root.Q<Label>("end-summary");
+            _endPersonal = _root.Q<Label>("end-personal");
             _endRoster = _root.Q<ScrollView>("end-roster");
+            _endShareButton = _root.Q<Button>("end-share-button");
             _homeButton = _root.Q<Button>("home-button");
 
             _helpScreen = _root.Q<VisualElement>("help-screen");
@@ -237,6 +266,21 @@ namespace LeodisOutbreak
             if (_endButton != null)
             {
                 _endButton.clicked += OnEndClicked;
+            }
+
+            if (_confirmEndCancel != null)
+            {
+                _confirmEndCancel.clicked += HideEndConfirmation;
+            }
+
+            if (_confirmEndYes != null)
+            {
+                _confirmEndYes.clicked += OnConfirmEndClicked;
+            }
+
+            if (_endShareButton != null)
+            {
+                _endShareButton.clicked += OnShareResultClicked;
             }
 
             if (_homeButton != null)
@@ -322,6 +366,21 @@ namespace LeodisOutbreak
                 _endButton.clicked -= OnEndClicked;
             }
 
+            if (_confirmEndCancel != null)
+            {
+                _confirmEndCancel.clicked -= HideEndConfirmation;
+            }
+
+            if (_confirmEndYes != null)
+            {
+                _confirmEndYes.clicked -= OnConfirmEndClicked;
+            }
+
+            if (_endShareButton != null)
+            {
+                _endShareButton.clicked -= OnShareResultClicked;
+            }
+
             if (_homeButton != null)
             {
                 _homeButton.clicked -= OnHomeClicked;
@@ -389,7 +448,56 @@ namespace LeodisOutbreak
 
         private void OnEndClicked()
         {
+            if (_confirmEnd == null)
+            {
+                _backend.EndSession();
+                return;
+            }
+
+            _confirmEnd.EnableInClassList("confirm--hidden", false);
+            _confirmEnd.BringToFront();
+        }
+
+        private void OnConfirmEndClicked()
+        {
+            HideEndConfirmation();
             _backend.EndSession();
+        }
+
+        /// <summary>Closes the confirmation without touching the session.</summary>
+        private void HideEndConfirmation()
+        {
+            if (_confirmEnd != null)
+            {
+                _confirmEnd.EnableInClassList("confirm--hidden", true);
+            }
+        }
+
+        /// <summary>
+        /// Puts a plain-text result on the clipboard and says so on the button for a moment.
+        /// </summary>
+        private void OnShareResultClicked()
+        {
+            if (_backend == null || _backend.View == null)
+            {
+                return;
+            }
+
+            GUIUtility.systemCopyBuffer = SessionPresentation.ShareSummary(_backend.View);
+
+            if (_endShareButton == null)
+            {
+                return;
+            }
+
+            _endShareButton.text = "Copied";
+            _endShareButton.schedule.Execute(() =>
+            {
+                if (_endShareButton != null)
+                {
+                    _endShareButton.text = "Copy summary";
+                }
+            }).StartingIn(1800);
         }
 
         private void OnHomeClicked()
@@ -615,6 +723,7 @@ namespace LeodisOutbreak
 
             if (captured && !_lastCaptured)
             {
+                _capturedAtSeconds = view.ElapsedSeconds;
                 HapticFeedback.Pulse();
                 if (view.Phase == SessionPhase.Running)
                 {
@@ -624,10 +733,23 @@ namespace LeodisOutbreak
             else if (view.RevealsPublished > _lastRevealsPublished)
             {
                 HapticFeedback.Pulse();
+                FlashRevealStat();
             }
 
             _lastRevealsPublished = view.RevealsPublished;
             _lastCaptured = captured;
+        }
+
+        /// <summary>Highlights the reveal stat so a new reveal is noticed at a glance.</summary>
+        private void FlashRevealStat()
+        {
+            if (_statReveal == null)
+            {
+                return;
+            }
+
+            _statReveal.AddToClassList("stat__value--flash");
+            _revealFlashUntil = Time.realtimeSinceStartup + RevealFlashSeconds;
         }
 
         /// <summary>
@@ -756,6 +878,13 @@ namespace LeodisOutbreak
 
         private void Render(SessionView view)
         {
+            // The confirmation only belongs over a running hunt; never let it survive a
+            // phase change and block the screen underneath.
+            if (view.Phase != SessionPhase.Running)
+            {
+                HideEndConfirmation();
+            }
+
             // A sheet such as How to play owns the screen while it is open. The data below it
             // keeps updating, but the panel switch waits until the player dismisses it.
             bool canSwitch = _modalScreen == null;
@@ -796,6 +925,7 @@ namespace LeodisOutbreak
         {
             _statusLabel.RemoveFromClassList("status-card__value--started");
             _cueStateInitialised = false;
+            _capturedAtSeconds = -1f;
 
             bool online = _remote != null && _remote.HasJoined && object.ReferenceEquals(_backend, _remote);
             if (!online)
@@ -843,6 +973,12 @@ namespace LeodisOutbreak
                     : "You are watching";
             }
 
+            if (_hudDemo != null)
+            {
+                bool demo = object.ReferenceEquals(_backend, _demoBackend);
+                _hudDemo.EnableInClassList("hud__demo--hidden", !demo);
+            }
+
             if (_hudBrief != null)
             {
                 _hudBrief.text = SessionPresentation.RoleBrief(view);
@@ -861,6 +997,10 @@ namespace LeodisOutbreak
             {
                 _hudTimer.text = LocalDemoBackend.FormatClock(view.RemainingSeconds);
                 _hudTimer.EnableInClassList("hud__timer--urgent", view.RemainingSeconds <= 30f && view.Phase == SessionPhase.Running);
+
+                bool critical = view.Phase == SessionPhase.Running && view.RemainingSeconds <= 10f;
+                bool blinkOn = critical && Mathf.CeilToInt(view.RemainingSeconds) % 2 == 0;
+                _hudTimer.EnableInClassList("hud__timer--critical", blinkOn);
             }
 
             if (_statRunners != null)
@@ -949,6 +1089,14 @@ namespace LeodisOutbreak
                 captured + " captured  ·  " +
                 view.CountRole(PlayerRole.Runner) + " still free  ·  " +
                 view.RevealsPublished + " reveals";
+
+            if (_endPersonal != null)
+            {
+                string caughtAt = _capturedAtSeconds >= 0f
+                    ? LocalDemoBackend.FormatClock(_capturedAtSeconds)
+                    : string.Empty;
+                _endPersonal.text = SessionPresentation.PersonalResult(view, caughtAt);
+            }
 
             RenderRoster(view);
         }

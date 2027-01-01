@@ -78,6 +78,7 @@ namespace LeodisOutbreak.EditorTools
             CheckConnectionStatus();
             CheckCaptureDetail();
             CheckCompass();
+            CheckResultsWording();
         }
 
         // ------------------------------------------------------------------ cases
@@ -470,6 +471,40 @@ namespace LeodisOutbreak.EditorTools
             CompassReading aged = CompassPolicy.Nearest(stale);
             Equal(10f, aged.AgeSeconds, "the compass measures how old the sighting is");
             Contains("10 s OLD", CompassPolicy.Caption(aged), "an old sighting is labelled as old");
+        }
+
+        private static void CheckResultsWording()
+        {
+            var survived = RunningView(PlayerRole.Runner, false, true);
+            survived.Phase = SessionPhase.Ended;
+            survived.Outcome = SessionOutcome.RunnersSurvived;
+            survived.ElapsedSeconds = 305f;
+            survived.RevealsPublished = 7;
+            survived.Players.Add(Player("amy", "Amy", PlayerRole.Runner, false, false));
+            survived.Players.Add(Player("bob", "Bob", PlayerRole.Hunter, false, true));
+
+            Equal("You survived the hunt.", SessionPresentation.PersonalResult(survived, string.Empty), "a surviving runner is told so");
+            Contains("Leodis: Outbreak - Runners survive", SessionPresentation.ShareSummary(survived), "the shared summary leads with the outcome");
+            Contains("05:05 played, 1 caught, 2 still free, 7 reveals", SessionPresentation.ShareSummary(survived), "the shared summary carries the numbers");
+
+            var caught = RunningView(PlayerRole.Runner, true, true);
+            caught.Phase = SessionPhase.Ended;
+            caught.Outcome = SessionOutcome.AllRunnersCaptured;
+            Equal("You were caught at 03:12 and joined the hunt.", SessionPresentation.PersonalResult(caught, "03:12"), "a caught player is told when it happened");
+            Equal("You were caught and joined the hunt.", SessionPresentation.PersonalResult(caught, string.Empty), "a catch with no known time does not invent one");
+
+            var hunter = RunningView(PlayerRole.Hunter, false, true);
+            hunter.Phase = SessionPhase.Ended;
+            hunter.Outcome = SessionOutcome.RunnersSurvived;
+            Equal("You hunted from the start.", SessionPresentation.PersonalResult(hunter, string.Empty), "a hunter gets a hunter's line");
+
+            var watching = RunningView(PlayerRole.Runner, false, false);
+            watching.Phase = SessionPhase.Ended;
+            watching.Outcome = SessionOutcome.Aborted;
+            Equal("You watched this one.", SessionPresentation.PersonalResult(watching, string.Empty), "a spectator is not given a role they did not play");
+
+            Equal(string.Empty, SessionPresentation.PersonalResult(null, "01:00"), "no session means no personal line");
+            Equal(string.Empty, SessionPresentation.ShareSummary(null), "no session means no shared summary");
         }
 
         // ------------------------------------------------------------------ helpers

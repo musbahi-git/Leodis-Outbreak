@@ -96,15 +96,15 @@ Status: **Built**. Home also carries a How to play button, and the sheet can be 
 | Role line | `You are a Runner` / `You are a Hunter`. | Built |
 | Role brief | One line of what to do right now, changing with role and capture state. | Built |
 | Location status | One honest line about the current fix: its accuracy, its age, or the reason there is none. | Built |
-| Timer | Counts down, turns urgent under 30 s, pulses under 10 s. | Built / Designed |
+| Timer | Counts down, turns urgent under 30 s, flashes red under 10 s. | Built |
 | Map | Play area, landmarks, route, other players' last known positions, own position. | Built (radar placeholder) |
 | Compass | North-up dial hanging over the map's top-right corner, pointing at the nearest hunter (or, for a hunter, the nearest revealed runner), with the distance and the age of the sighting. | Built |
 | Stats | Runners free, hunters, seconds to next reveal. | Built |
 | Roster | Compact list of players and roles, scrollable, local player pinned first. | Designed |
 | Event log | Newest first, latest line emphasised. | Built |
 | Connection state | `LIVE`, `RECONNECTING`, `OFFLINE` beside the clock, derived from failed syncs, and hidden in the offline demo. | Built |
-| End session | Confirmation dialog, because ending is destructive for everyone. | Designed |
-| Reveal cue | Haptic buzz when a reveal lands; visual pulse still to come. | Partly built |
+| End session | Confirmation naming the consequence for everyone in the session. | Built |
+| Reveal cue | Haptic buzz and a brief highlight on the reveal stat when a reveal lands. | Built |
 | Capture cue | Full-width `YOU HAVE BEEN CAUGHT` banner explaining the new role, with a Got it button and a seven-second self-dismiss. | Built |
 
 ## 6. Map
@@ -139,9 +139,9 @@ Status: 1 is **Designed**, 2 and 3 are **Later**.
 | Headline | `Runners survive` / `Hunters win` / `Session ended`. | Built |
 | Summary | Time played, captured count, still free, reveals published. | Built |
 | Roster | Every player with what happened to them, local player pinned first. | Built |
-| Personal line | What happened to you specifically: survived, caught at 04:12, never caught. | Designed |
+| Personal line | What happened to you specifically: survived, caught at 04:12, never caught. | Built |
 | Play again | Same settings, new session, one tap. | Designed |
-| Share result | Plain-text summary suitable for a group chat. | Designed |
+| Share result | Plain-text summary suitable for a group chat. | Built |
 
 ## 8. Offline demo
 
@@ -149,7 +149,7 @@ Status: 1 is **Designed**, 2 and 3 are **Later**.
 |--|--|--|
 | Synthetic match | Runners and hunters simulated on device, reveals and captures included. | Built |
 | No location needed | The demo never asks for permission. | Built |
-| Clearly labelled | The HUD marks the session as a demo so it is never mistaken for a live game. | Designed |
+| Clearly labelled | The HUD marks the session as a demo so it is never mistaken for a live game. | Built |
 | Deterministic | Seeded, so a bug can be reproduced exactly. | Built |
 
 ## 9. Settings
@@ -201,13 +201,15 @@ in-app purchases, a server-authoritative map of other people's live positions
 ## 13. Build order
 
 1. Everything marked Built, verified on a real device for the first time.
-2. Settings screen, and the visual reveal pulse that haptics currently stand in for.
-3. Results personalisation, play again and share result.
+2. Settings screen.
+3. Play again, and the remaining Designed items in the tables.
 4. Real 2D Leeds geography in the map.
 5. Only then: wider field test, then 3D.
 
 Identity persistence, How to play, the role brief, the results roster, the connection
-indicator and the capture banner are done; each is marked Built in the tables above.
+indicator, the capture banner, the end-session confirmation, the reveal highlight, the
+demo label, the personal result line and the share summary are done; each is marked
+Built in the tables above.
 
 Each step is a code change plus local Unity compilation and validation, not a CI
 build. A macOS build happens when a step is worth putting in someone's hand.

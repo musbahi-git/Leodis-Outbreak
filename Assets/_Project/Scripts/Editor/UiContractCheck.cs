@@ -55,6 +55,7 @@ namespace LeodisOutbreak.EditorTools
             new Entry("hud-screen", typeof(VisualElement)),
             new Entry("hud-phase", typeof(Label)),
             new Entry("hud-role", typeof(Label)),
+            new Entry("hud-demo", typeof(Label)),
             new Entry("hud-brief", typeof(Label)),
             new Entry("gps-status", typeof(Label)),
             new Entry("hud-timer", typeof(Label)),
@@ -67,6 +68,9 @@ namespace LeodisOutbreak.EditorTools
             new Entry("stat-reveal", typeof(Label)),
             new Entry("event-log", typeof(VisualElement)),
             new Entry("end-button", typeof(Button)),
+            new Entry("confirm-end", typeof(VisualElement)),
+            new Entry("confirm-end-cancel", typeof(Button)),
+            new Entry("confirm-end-yes", typeof(Button)),
             new Entry("radar-host", typeof(VisualElement)),
             new Entry("compass-host", typeof(VisualElement)),
             new Entry("help-screen", typeof(VisualElement)),
@@ -74,7 +78,9 @@ namespace LeodisOutbreak.EditorTools
             new Entry("end-screen", typeof(VisualElement)),
             new Entry("end-result", typeof(Label)),
             new Entry("end-summary", typeof(Label)),
+            new Entry("end-personal", typeof(Label)),
             new Entry("end-roster", typeof(ScrollView)),
+            new Entry("end-share-button", typeof(Button)),
             new Entry("home-button", typeof(Button))
         };
 
