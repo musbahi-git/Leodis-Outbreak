@@ -68,14 +68,14 @@ be demonstrated. Do not let UI polish or architecture planning delay the next wo
 ## 5. Backend and one complete small-group loop — server and browser client done, Unity client unverified
 
 - [x] Backend chosen: authoritative Node.js service in `server/`, zero runtime dependencies.
-      Owns hidden runner coordinates, reveals, captures, boundaries and disconnects. 103 tests
+      Owns hidden runner coordinates, reveals, captures, boundaries and disconnects. 104 tests
       passing; API and deployment documented in `docs/SERVER.md`.
 - [x] `RemoteBackend : IGameBackend`, plus join/host UI on the home screen. Lobby, roles, start,
       reveals, captures, end, practice mode for a solo field test.
 - [x] Browser play client at `/play`, served by the server itself. A full loop was driven in
       Chrome: host, second player joins by code, start, real browser geolocation, end. A separate
       solo playtest was driven from a controlled Leeds location, including location-watch recovery.
-      The GitHub Actions workflow targets Node 20 and 22; the 103-test suite is run locally.
+      The GitHub Actions workflow targets Node 20 and 22; the 104-test suite is run locally.
 - [x] Deploy the server to a host and put the real URL in `GameConfig.DefaultServerUrl`.
       Live at `https://leodis-outbreak.onrender.com` on Render's free tier; it sleeps when idle.
 - [x] Server-checked admin panel at `/play`: passcode login, game creation with Leeds area and
@@ -86,11 +86,14 @@ be demonstrated. Do not let UI polish or architecture planning delay the next wo
 
 ## 6. Scale and AR
 
-- [x] Local load test: 250 simulated players, 250 sync requests per second, zero errors,
+- [x] Local load test: 250 load-test players, 250 sync requests per second, zero errors,
       p95 38 ms; a later run at 300 players held 300 requests per second with p95 26 ms (see
       `docs/SERVER.md`).
-- [ ] Repeat the load test against the deployed host, and decide whether a second instance or a
-      shared session store is ever needed. Today sessions live in one process.
+- [x] Deployed load test on Render's free instance: 100 players held 100 syncs per second with zero
+      errors and p95 505 ms; 250 players fell to 122 syncs per second at p95 2.8 s, so the free plan
+      does not meet the 250-player target at 1 Hz.
+- [ ] For a 250-player event, move to a larger instance or add a shared session store and multiple
+      instances. Today sessions live in one process.
 - Optional AR mode (AR Foundation with ARKit/ARCore providers): hunters "blink through walls"
   using only data the backend is allowed to reveal. Baseline builds keep "Requires ARKit
   support" off.

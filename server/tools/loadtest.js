@@ -1,7 +1,9 @@
-// Load test: simulates players against an in-process server.
+// Load test: generates player traffic against an in-process server or a deployed host.
 //
-// Usage: npm run loadtest -- [players] [seconds]
+// Usage: npm run loadtest -- [players] [seconds] [base-url]
 // Defaults to 250 players for 20 seconds, which is the brief's long-term target.
+// Leave base-url out to spin up a local server; pass https://leodis-outbreak.onrender.com
+// to measure the deployed instance. Remote runs still create their own throwaway session.
 
 import { createServer } from "node:http";
 import { createHandler } from "../src/http.js";
@@ -10,8 +12,16 @@ import { distanceMetres } from "../src/geo.js";
 
 const PLAYERS = Number.parseInt(process.argv[2] ?? "250", 10);
 const SECONDS = Number.parseInt(process.argv[3] ?? "20", 10);
+const TARGET = (process.argv[4] ?? "").replace(/\/+$/, "");
 const CENTRE = { lat: 53.81083, lon: -1.56111 };
 const RADIUS = 270;
+
+if (TARGET) {
+  const parsed = new URL(TARGET);
+  if (!/^https?:$/.test(parsed.protocol)) {
+    throw new Error("The load-test target must be an http or https URL.");
+  }
+}
 
 function randomPointInArea(rng) {
   const angle = rng() * Math.PI * 2;
@@ -42,11 +52,19 @@ function percentile(sorted, p) {
 }
 
 async function main() {
-  const store = new SessionStore();
-  const server = createServer(createHandler({ store, log: () => {} }));
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const tickTimer = setInterval(() => store.tickAll(Date.now()), 250);
+  let store = null;
+  let server = null;
+  let tickTimer = null;
+  let baseUrl = TARGET;
+  if (TARGET) {
+    console.log(`Targeting ${TARGET}`);
+  } else {
+    store = new SessionStore();
+    server = createServer(createHandler({ store, log: () => {} }));
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    baseUrl = `http://127.0.0.1:${server.address().port}`;
+    tickTimer = setInterval(() => store.tickAll(Date.now()), 250);
+  }
 
   const post = async (path, body, token) => {
     const response = await fetch(`${baseUrl}${path}`, {
@@ -64,7 +82,7 @@ async function main() {
     return json;
   };
 
-  console.log(`Creating a session for ${PLAYERS} simulated players...`);
+  console.log(`Creating a session for ${PLAYERS} load-test players...`);
   const created = await post("/v1/sessions", {
     config: { durationSeconds: 3600, revealIntervalSeconds: 60, captureRadiusMetres: 8 },
   });
@@ -136,8 +154,8 @@ async function main() {
   await Promise.all(bots);
   const memoryEnd = process.memoryUsage().heapUsed;
 
-  clearInterval(tickTimer);
-  await new Promise((resolve) => server.close(resolve));
+  if (tickTimer) clearInterval(tickTimer);
+  if (server) await new Promise((resolve) => server.close(resolve));
 
   durations.sort((a, b) => a - b);
   const elapsedSeconds = SECONDS;
@@ -152,8 +170,12 @@ async function main() {
   console.log(`Latency p95:        ${percentile(durations, 95).toFixed(1)} ms`);
   console.log(`Latency p99:        ${percentile(durations, 99).toFixed(1)} ms`);
   console.log(`Max latency:        ${durations[durations.length - 1]?.toFixed(1) ?? 0} ms`);
-  console.log(`Heap delta:         ${((memoryEnd - memoryStart) / 1024 / 1024).toFixed(1)} MB`);
-  console.log(`Sessions in store:  ${store.size}`);
+  if (store) {
+    console.log(`Heap delta:         ${((memoryEnd - memoryStart) / 1024 / 1024).toFixed(1)} MB`);
+    console.log(`Sessions in store:  ${store.size}`);
+  } else {
+    console.log(`Target:             ${TARGET}`);
+  }
 
   if (errors > 0) {
     process.exitCode = 1;

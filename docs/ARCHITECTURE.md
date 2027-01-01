@@ -73,9 +73,9 @@ needs no build step. `docs/SERVER.md` is the API reference and the deployment gu
   (`leeds.js`, `leeds-route.js`, `leeds-map.js`) and vendored MapLibre GL JS. Served from the same
   origin as the API by an explicit allow-list, so there is no CORS layer and no separate front-end
   deployment.
-- `test/` — 103 tests covering geometry, the session engine, the HTTP API, browser location
+- `test/` — 104 tests covering geometry, the session engine, the HTTP API, browser location
   recovery, the browser client, ranging and the installable app manifest.
-- `tools/loadtest.js` — simulated players for load checks.
+- `tools/loadtest.js` — load-test players for local or deployed load checks.
 
 Sessions live in one process. There is no shared store, so the service must run as a single
 instance until that changes.

@@ -13,7 +13,7 @@ exists.
 
 ```bash
 cd server
-node --test test/        # 103 tests
+node --test test/        # 104 tests
 node src/index.js        # listens on http://localhost:8080
 ```
 
@@ -358,7 +358,7 @@ cd server
 node --test test/
 ```
 
-103 tests, no dependencies to install first:
+104 tests, no dependencies to install first:
 
 | File | Covers |
 | --- | --- |
@@ -375,15 +375,30 @@ request that touches `server/`, then boots the real server, waits for `/healthz`
 
 ## Load behaviour
 
-`tools/loadtest.js` simulates players that join, start and then sync at 1 Hz with a wandering
-position:
+`tools/loadtest.js` generates load-test players that join, start and then sync at 1 Hz with a
+wandering position. Leave the URL out to spin up a local server, or pass a deployed base URL:
 
 ```bash
-node tools/loadtest.js 250 20     # 250 players for 20 seconds
+node tools/loadtest.js 250 20     # local: 250 players for 20 seconds
+node tools/loadtest.js 100 15 https://leodis-outbreak.onrender.com
 ```
 
 On the development machine, 250 players produced about 250 sync requests per second with zero
 errors, p50 6.9 ms, p95 38.4 ms and p99 100 ms. A later run at 300 players for 20 seconds held
 300 sync requests per second with zero errors, p50 3.4 ms, p95 25.7 ms, p99 64.0 ms, a maximum of
-146 ms and about 50 MB of heap growth. That covers the 250-player target for a single game on one
-instance. Treat these numbers as a local baseline, not a production guarantee.
+146 ms and about 50 MB of heap growth. Treat these numbers as a local baseline, not a production
+guarantee.
+
+On 1 January 2027, the same tool ran against the deployed Render free instance:
+
+| Players | Duration | Sync rate | Errors | p50 | p95 | p99 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 25 | 10 s | 25.0/s | 0 | 543 ms | 1,043 ms | 1,132 ms |
+| 100 | 15 s | 100.0/s | 0 | 160 ms | 505 ms | 651 ms |
+| 250 | 20 s | 121.9/s | 0 | 2,340 ms | 2,846 ms | 2,935 ms |
+
+The free instance handled 100 players at 1 Hz with sub-second p95 and no errors. At 250 players it
+fell to about 122 syncs per second and multi-second latency, so it did not meet the 250-player
+target at 1 Hz. A 250-player event needs a larger instance, or a shared session store with more
+than one instance, not the free plan. These are measurements of the current deployment, not a
+capacity promise.
