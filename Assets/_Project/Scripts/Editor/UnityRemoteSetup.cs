@@ -1,4 +1,5 @@
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace LeodisOutbreak.EditorTools
@@ -34,6 +35,30 @@ namespace LeodisOutbreak.EditorTools
             Debug.Log(
                 "Leodis: Unity Remote device set to '" + configured +
                 "' (was '" + previous + "'). Open Unity Remote 5 on the iPhone, then press Play.");
+        }
+
+        /// <summary>
+        /// Opens the bootstrap scene and enters Play Mode for a Unity Remote session. The Editor
+        /// device is configured first so the phone's touch and location input are available.
+        /// </summary>
+        [MenuItem("Leodis/Playtest/Start Unity Remote Playtest")]
+        public static void StartPlaytest()
+        {
+            ConfigureForIos();
+
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                Debug.Log("Leodis: Play Mode is already running.");
+                return;
+            }
+
+            if (EditorSceneManager.GetActiveScene().path != BootstrapSceneBuilder.ScenePath)
+            {
+                EditorSceneManager.OpenScene(BootstrapSceneBuilder.ScenePath, OpenSceneMode.Single);
+            }
+
+            Debug.Log("Leodis: entering Play Mode for Unity Remote.");
+            EditorApplication.EnterPlaymode();
         }
     }
 }
