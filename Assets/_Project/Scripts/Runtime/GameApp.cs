@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using LeodisOutbreak.Core;
 using LeodisOutbreak.Demo;
+using LeodisOutbreak.Location;
 using LeodisOutbreak.Net;
 using LeodisOutbreak.UI;
 using UnityEngine;
@@ -74,6 +75,10 @@ namespace LeodisOutbreak
         private Label _hudPhase;
         private Label _hudRole;
         private Label _hudBrief;
+        private Label _gpsStatus;
+        private string _gpsText;
+        private LocationTone _gpsTone;
+        private bool _gpsSet;
         private Label _hudTimer;
         private Label _statRunners;
         private Label _statHunters;
@@ -168,6 +173,7 @@ namespace LeodisOutbreak
             _hudPhase = _root.Q<Label>("hud-phase");
             _hudRole = _root.Q<Label>("hud-role");
             _hudBrief = _root.Q<Label>("hud-brief");
+            _gpsStatus = _root.Q<Label>("gps-status");
             _hudTimer = _root.Q<Label>("hud-timer");
             _statRunners = _root.Q<Label>("stat-runners");
             _statHunters = _root.Q<Label>("stat-hunters");
@@ -583,6 +589,50 @@ namespace LeodisOutbreak
             _lastCaptured = captured;
         }
 
+        /// <summary>
+        /// Shows how precise the current fix is. An honest readout matters more than a pretty
+        /// one: a player needs to know whether their position is good enough to be played on
+        /// before a capture is decided by it.
+        /// </summary>
+        private void UpdateGpsStatus()
+        {
+            if (_gpsStatus == null)
+            {
+                return;
+            }
+
+            LocationProvider location = _remote != null && object.ReferenceEquals(_backend, _remote)
+                ? _remote.Location
+                : null;
+
+            if (location == null)
+            {
+                SetGpsStatus(string.Empty, LocationTone.Neutral);
+                return;
+            }
+
+            LocationStatus status = location.Status;
+            SetGpsStatus(LocationPresentation.Describe(status), LocationPresentation.Tone(status));
+        }
+
+        private void SetGpsStatus(string text, LocationTone tone)
+        {
+            if (_gpsSet && _gpsText == text && _gpsTone == tone)
+            {
+                return;
+            }
+
+            _gpsSet = true;
+            _gpsText = text;
+            _gpsTone = tone;
+
+            _gpsStatus.text = text;
+            _gpsStatus.style.display = string.IsNullOrEmpty(text) ? DisplayStyle.None : DisplayStyle.Flex;
+            _gpsStatus.EnableInClassList("hud__gps--good", tone == LocationTone.Good);
+            _gpsStatus.EnableInClassList("hud__gps--caution", tone == LocationTone.Caution);
+            _gpsStatus.EnableInClassList("hud__gps--bad", tone == LocationTone.Bad);
+        }
+
         // ------------------------------------------------------------------ rendering
 
         private void OnViewChanged(SessionView view)
@@ -702,6 +752,7 @@ namespace LeodisOutbreak
                 _hudPhase.text = SessionPresentation.PhaseLabel(view.Phase);
             }
 
+            UpdateGpsStatus();
             UpdateHapticCues(view, local);
 
             if (_hudTimer != null)

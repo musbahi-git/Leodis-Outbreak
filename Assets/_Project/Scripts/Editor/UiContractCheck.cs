@@ -56,6 +56,7 @@ namespace LeodisOutbreak.EditorTools
             new Entry("hud-phase", typeof(Label)),
             new Entry("hud-role", typeof(Label)),
             new Entry("hud-brief", typeof(Label)),
+            new Entry("gps-status", typeof(Label)),
             new Entry("hud-timer", typeof(Label)),
             new Entry("stat-runners", typeof(Label)),
             new Entry("stat-hunters", typeof(Label)),

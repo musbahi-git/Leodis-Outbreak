@@ -95,6 +95,7 @@ Status: **Built**. Home also carries a How to play button, and the sheet can be 
 | Phase label | `HUNT IN PROGRESS` / `SESSION OVER`. | Built |
 | Role line | `You are a Runner` / `You are a Hunter`. | Built |
 | Role brief | One line of what to do right now, changing with role and capture state. | Built |
+| Location status | One honest line about the current fix: its accuracy, its age, or the reason there is none. | Built |
 | Timer | Counts down, turns urgent under 30 s, pulses under 10 s. | Built / Designed |
 | Map | Play area, landmarks, route, other players' last known positions, own position. | Built (radar placeholder) |
 | Stats | Runners free, hunters, seconds to next reveal. | Built |
@@ -162,6 +163,9 @@ Status: 1 is **Designed**, 2 and 3 are **Later**.
 | Location services off | Distinct message from permission denied. | Built |
 | No GPS fix within 30 s | Explain sky view and retry; never start a live session on a guess. | Designed |
 | Poor accuracy (> 75 m) | Reject the fix and say so. | Built |
+| Glitch jump | A reading that would need impossible travel is dropped; three in a row resync. | Built |
+| Fix goes stale | Past 20 s the position is no longer presented as current. | Built |
+| Approximate location only | Explain that Precise Location must be on for Leodis. | Built |
 | Request timeout | Bounded retries with increasing delay, then a clear failure state. | Designed |
 | Session expired (401) | Stop polling, explain, return Home. | Built |
 | App backgrounded | Pause polling, resume on foreground, resync immediately, never double-count events. | Designed |
@@ -197,3 +201,65 @@ in-app purchases, a server-authoritative map of other people's live positions
 
 Each step is a code change plus local Unity compilation and validation, not a CI
 build. A macOS build happens when a step is worth putting in someone's hand.
+
+## 14. Location precision
+
+Everything the game decides is decided on a position, so the position pipeline is
+held to a higher standard than the rest of the client. The rule: a coordinate that
+reaches the server must be a real measurement, unaltered, and checked before it was
+trusted.
+
+The path is `Input.location` → `LocationProvider` → `PositionFilter` →
+`RemoteBackend` → server.
+
+`PositionFilter` accepts a reading only when it passes every one of these, in order:
+
+| Check | Rejects | Why |
+|--|--|--|
+| Timestamp present | `NoTimestamp` | A reading with no time cannot be aged or compared. |
+| Coordinate in range | `InvalidCoordinate` | NaN or out-of-range values poison every later calculation. |
+| Not null island | `NullIsland` | Devices report 0,0 before the first real fix; accepting it puts the player in the Atlantic. |
+| Accuracy stated | `AccuracyMissing` | Without an accuracy there is no way to know whether the reading is usable. |
+| Not approximate | `ApproximateLocation` | Above 500 m means Precise Location is off, which is a setting to fix, not noise to filter. |
+| Usable accuracy | `Inaccurate` | Above 75 m the reading cannot place a player inside a 12 m capture radius. |
+| New information | `Duplicate` | The platform repeats its last reading, and a repeat must not disturb plausibility state. |
+| Plausible travel | `ImplausibleSpeed` | A jump needing more than 12 m/s, twice the reported accuracy, plus 15 m is a glitch. |
+
+Three consecutive implausible readings are accepted rather than rejected. A genuine
+re-fix after a tunnel or a lift must not leave the client permanently out of step
+with where the player actually is.
+
+No smoothing. Every coordinate handed to the server is a measurement the device
+reported, never an average, an interpolation or a guess. Averaging would make the
+number look better while making it less true, and it would smooth away exactly the
+kind of glitch this filter exists to catch.
+
+Freshness. A reading older than 20 s is not presented as the player's position.
+`LocationProvider` asks for 1 m accuracy and no distance filter, so a stationary
+player still produces readings and staleness stays detectable; a distance filter
+would silence the very updates that prove the GPS is alive.
+
+The HUD says which of these is happening, in one line, coloured by severity:
+`GPS ±4 m · excellent`, `GPS ±22 m · fair`, `GPS ±48 m · poor, move to open sky`,
+`GPS signal lost. Last fix 34 s ago.`, `Approximate location only. Turn on Precise
+Location for Leodis in Settings.`, `Waiting for a GPS fix.` The line is absent in
+the offline demo, where there is no real position to report.
+
+Every case above is asserted in the headless logic check — null island, missing
+accuracy, 500 m and 90 m rejections, a 6 m acceptance, duplicate handling, a real
+10 m walk, a 500 m glitch with the three-rejection resync, staleness, the quality
+bands and every presentation string — so the rules are tested without a phone or a
+build.
+
+One gap is deliberate. The server's capture check (`_checkCaptures` in
+`server/src/session.js`) measures raw distance against a 12 m radius with no
+accuracy tolerance, while its position-update check *is* accuracy-aware. A single
+poor-but-accepted fix could therefore capture someone who was not inside the radius.
+The client filter above makes that much less likely by refusing anything worse than
+75 m, but the fair fix is server-side: widen the capture or tag radius by the
+reported accuracy, capped at a sane maximum. That changes game rules, so it is
+recorded here as a recommendation rather than slipped in.
+
+Status: filter, freshness, HUD line and the checks over them are **Built**. Real
+world accuracy, outdoors, on a phone is **Later** — it cannot be claimed until the
+app has run on a device.

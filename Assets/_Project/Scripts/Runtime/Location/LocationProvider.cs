@@ -3,7 +3,8 @@ using UnityEngine;
 namespace LeodisOutbreak.Location
 {
     /// <summary>
-    /// Thin wrapper over Unity's <see cref="Input.location"/> with explicit permission states.
+    /// Wrapper over Unity's <see cref="Input.location"/> with explicit permission states and a
+    /// precision pipeline in front of it.
     /// <para>
     /// On iOS the system permission prompt appears the first time location starts, and the
     /// result arrives asynchronously as <see cref="LocationServiceStatus.Failed"/> when the
@@ -26,8 +27,27 @@ namespace LeodisOutbreak.Location
             Disabled
         }
 
-        /// <summary>Fixes worse than this are not sent: they would cause false captures.</summary>
-        public const float MaxUsableAccuracyMetres = 75f;
+        /// <summary>
+        /// Requested accuracy. Unity documents 5–10 m as the best accuracy band and lower values
+        /// as asking for more precision at more battery cost, so 1 m is a request for the finest
+        /// fix the platform will give rather than a promise the hardware can meet.
+        /// See https://docs.unity3d.com/Documentation/ScriptReference/LocationService.Start.html
+        /// </summary>
+        private const float RequestedAccuracyMetres = 1f;
+
+        /// <summary>
+        /// No minimum movement between updates. A distance filter would suppress updates while
+        /// the player stands still, which looks identical to losing GPS — the one thing the
+        /// precision readout must be able to tell apart. Every platform update costs battery,
+        /// and a session is short, so freshness wins here.
+        /// </summary>
+        private const float RequestedUpdateDistanceMetres = 0f;
+
+        /// <summary>Fixes coarser than this are never used: they would cause false captures.</summary>
+        public const float MaxUsableAccuracyMetres = PositionFilter.MaxUsableAccuracyMetres;
+
+        private readonly PositionFilter _filter = new PositionFilter();
+        private float _lastRawAccuracyMetres;
 
         public ProviderState State { get; private set; } = ProviderState.Idle;
 
@@ -50,9 +70,7 @@ namespace LeodisOutbreak.Location
                 return;
             }
 
-            // 5 m accuracy, 1 m movement filter: enough for a 12 m capture radius without
-            // burning battery on continuous high-precision updates.
-            Input.location.Start(5f, 1f);
+            Input.location.Start(RequestedAccuracyMetres, RequestedUpdateDistanceMetres);
             State = ProviderState.Starting;
             Message = "Waiting for location permission...";
         }
@@ -75,6 +93,7 @@ namespace LeodisOutbreak.Location
                 case LocationServiceStatus.Failed:
                     State = ProviderState.Denied;
                     Message = "Location permission was denied. Allow it in Settings to play.";
+                    _filter.Reset();
                     break;
 
                 case LocationServiceStatus.Initializing:
@@ -85,8 +104,9 @@ namespace LeodisOutbreak.Location
         }
 
         /// <summary>
-        /// Returns the current position when it is good enough to send.
-        /// A zero timestamp means the device has not produced a fix yet.
+        /// Offers the platform's latest reading to the filter and returns the position to send,
+        /// when there is one worth sending. A false return means "send nothing": the alternative
+        /// would be inventing a position, which this client never does.
         /// </summary>
         public bool TryGetFix(out double latitude, out double longitude, out float accuracyMetres)
         {
@@ -100,28 +120,71 @@ namespace LeodisOutbreak.Location
             }
 
             LocationInfo data = Input.location.lastData;
-            if (data.timestamp <= 0.0)
+
+            var raw = new GeoFix
             {
+                Latitude = data.latitude,
+                Longitude = data.longitude,
+                AccuracyMetres = data.horizontalAccuracy,
+                TimestampSeconds = data.timestamp
+            };
+
+            if (data.horizontalAccuracy > 0f)
+            {
+                _lastRawAccuracyMetres = data.horizontalAccuracy;
+            }
+
+            _filter.Ingest(raw, NowSeconds());
+
+            if (!_filter.HasFix)
+            {
+                accuracyMetres = _lastRawAccuracyMetres;
                 return false;
             }
 
-            // A device occasionally reports 0,0 before the first real fix. Sending that would
-            // put the player in the Atlantic and get them eliminated for leaving the area.
-            if (data.latitude == 0.0 && data.longitude == 0.0)
+            // Keep reporting the last good reading while it is fresh: the player has not moved,
+            // and the server reads a repeating position as standing still.
+            if (_filter.IsStale(NowSeconds()))
             {
+                accuracyMetres = _filter.Fix.AccuracyMetres;
                 return false;
             }
 
-            if (data.horizontalAccuracy <= 0f || data.horizontalAccuracy > MaxUsableAccuracyMetres)
-            {
-                accuracyMetres = data.horizontalAccuracy;
-                return false;
-            }
-
-            latitude = data.latitude;
-            longitude = data.longitude;
-            accuracyMetres = data.horizontalAccuracy;
+            GeoFix fix = _filter.Fix;
+            latitude = fix.Latitude;
+            longitude = fix.Longitude;
+            accuracyMetres = fix.AccuracyMetres;
             return true;
+        }
+
+        /// <summary>Current precision state, for the HUD and for diagnostics.</summary>
+        public LocationStatus Status
+        {
+            get
+            {
+                double now = NowSeconds();
+                if (!_filter.HasFix)
+                {
+                    return new LocationStatus
+                    {
+                        HasFix = false,
+                        Quality = FixQuality.None,
+                        AccuracyMetres = _lastRawAccuracyMetres,
+                        AgeSeconds = double.PositiveInfinity,
+                        LastRejection = _filter.LastRejection
+                    };
+                }
+
+                GeoFix fix = _filter.Fix;
+                return new LocationStatus
+                {
+                    HasFix = true,
+                    Quality = _filter.Quality(now),
+                    AccuracyMetres = fix.AccuracyMetres,
+                    AgeSeconds = _filter.AgeSeconds(now),
+                    LastRejection = _filter.LastRejection
+                };
+            }
         }
 
         public void Stop()
@@ -133,6 +196,13 @@ namespace LeodisOutbreak.Location
 
             State = ProviderState.Idle;
             Message = string.Empty;
+            _filter.Reset();
+            _lastRawAccuracyMetres = 0f;
+        }
+
+        private static double NowSeconds()
+        {
+            return Time.realtimeSinceStartupAsDouble;
         }
     }
 }

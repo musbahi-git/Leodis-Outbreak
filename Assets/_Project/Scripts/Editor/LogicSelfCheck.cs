@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using LeodisOutbreak.Core;
+using LeodisOutbreak.Location;
 using UnityEditor;
 using UnityEngine;
 
@@ -35,6 +36,9 @@ namespace LeodisOutbreak.EditorTools
             CheckLabels();
             CheckRoleBrief();
             CheckRoster();
+            CheckGeoMath();
+            CheckPositionFilter();
+            CheckLocationPresentation();
 
             string summary = _checks + " checks, " + _failures + " failed";
             if (_failures == 0)
@@ -164,6 +168,90 @@ namespace LeodisOutbreak.EditorTools
             Equal(after, SessionPresentation.RosterSignature(view), "the roster signature is stable when nothing changes");
         }
 
+        private static void CheckGeoMath()
+        {
+            Record(GeoMath.DistanceMetres(53.8008, -1.5491, 53.8008, -1.5491) < 0.001, "a point is zero metres from itself", "distance was not zero");
+
+            double hundredMetres = GeoMath.DistanceMetres(53.8008, -1.5491, 53.8008 + 0.0009, -1.5491);
+            Record(hundredMetres > 95.0 && hundredMetres < 105.0, "0.0009 degrees of latitude is about 100 m", "measured " + hundredMetres);
+
+            double leedsToLondon = GeoMath.DistanceMetres(53.8008, -1.5491, 51.5074, -0.1278);
+            Record(leedsToLondon > 265000.0 && leedsToLondon < 280000.0, "Leeds to London is about 272 km", "measured " + leedsToLondon);
+
+            Equal(false, GeoMath.IsValidLatitude(91.0), "latitude 91 is invalid");
+            Equal(false, GeoMath.IsValidLatitude(double.NaN), "NaN latitude is invalid");
+            Equal(true, GeoMath.IsValidLongitude(-1.5491), "a Leeds longitude is valid");
+            Equal(false, GeoMath.IsValidLongitude(181.0), "longitude 181 is invalid");
+        }
+
+        private static void CheckPositionFilter()
+        {
+            var filter = new PositionFilter();
+            Equal(true, filter.IsStale(0.0), "a filter with no fix is stale");
+
+            EqualEnum(FixRejection.NullIsland, filter.Ingest(Fix(0.0, 0.0, 5f, 1000.0), 0.0), "a null island reading is refused");
+            EqualEnum(FixRejection.AccuracyMissing, filter.Ingest(Fix(53.8008, -1.5491, 0f, 1001.0), 0.0), "a reading without accuracy is refused");
+            EqualEnum(FixRejection.ApproximateLocation, filter.Ingest(Fix(53.8008, -1.5491, 900f, 1002.0), 0.0), "a 900 m reading is treated as approximate location");
+            EqualEnum(FixRejection.Inaccurate, filter.Ingest(Fix(53.8008, -1.5491, 120f, 1003.0), 0.0), "a 120 m reading is refused");
+            Equal(false, filter.HasFix, "no bad reading has been accepted");
+
+            EqualEnum(FixRejection.None, filter.Ingest(Fix(53.8008, -1.5491, 6f, 1010.0), 0.0), "a 6 m reading is accepted");
+            Equal(true, filter.HasFix, "the accepted reading is held");
+            EqualEnum(FixQuality.Excellent, filter.Quality(0.0), "6 m counts as excellent");
+
+            EqualEnum(FixRejection.Duplicate, filter.Ingest(Fix(53.8008, -1.5491, 6f, 1010.0), 1.0), "a repeated reading is not new information");
+            EqualEnum(FixQuality.Excellent, filter.Quality(1.0), "a repeated reading does not disturb the fix");
+
+            // About 10 m north, five seconds later: an ordinary walk.
+            double walked = 53.8008 + (10.0 / 111320.0);
+            EqualEnum(FixRejection.None, filter.Ingest(Fix(walked, -1.5491, 6f, 1015.0), 5.0), "walking 10 m in 5 s is accepted");
+
+            // About 500 m north in one second: a glitch, not a player.
+            double glitch = walked + (500.0 / 111320.0);
+            EqualEnum(FixRejection.ImplausibleSpeed, filter.Ingest(Fix(glitch, -1.5491, 6f, 1016.0), 6.0), "a 500 m jump in one second is refused");
+            EqualEnum(FixRejection.ImplausibleSpeed, filter.Ingest(Fix(glitch, -1.5491, 6f, 1017.0), 7.0), "a second jump is still refused");
+            EqualEnum(FixRejection.None, filter.Ingest(Fix(glitch, -1.5491, 6f, 1018.0), 8.0), "a third reading is accepted so a real re-fix cannot desync the player");
+
+            Record(filter.AgeSeconds(10.0) > 1.9 && filter.AgeSeconds(10.0) < 2.1, "fix age is measured from when it arrived", "age was " + filter.AgeSeconds(10.0));
+            Equal(false, filter.IsStale(10.0), "a two second old fix is fresh");
+            Equal(true, filter.IsStale(30.0), "a fix older than the limit is stale");
+            EqualEnum(FixQuality.None, filter.Quality(30.0), "a stale fix has no usable quality");
+
+            filter.Reset();
+            Equal(false, filter.HasFix, "resetting forgets the fix");
+            Equal(true, filter.IsStale(0.0), "a reset filter is stale again");
+        }
+
+        private static void CheckLocationPresentation()
+        {
+            var excellent = Status(true, FixQuality.Excellent, 4f, 1.0, FixRejection.None);
+            Equal("GPS ±4 m · excellent", LocationPresentation.Describe(excellent), "an excellent fix reads plainly");
+            EqualEnum(LocationTone.Good, LocationPresentation.Tone(excellent), "an excellent fix is good news");
+
+            var fair = Status(true, FixQuality.Fair, 22f, 2.0, FixRejection.None);
+            Equal("GPS ±22 m · fair", LocationPresentation.Describe(fair), "a fair fix reads plainly");
+            EqualEnum(LocationTone.Caution, LocationPresentation.Tone(fair), "a fair fix is a caution");
+
+            var poor = Status(true, FixQuality.Poor, 48f, 2.0, FixRejection.None);
+            Equal("GPS ±48 m · poor, move to open sky", LocationPresentation.Describe(poor), "a poor fix says what to do");
+            EqualEnum(LocationTone.Bad, LocationPresentation.Tone(poor), "a poor fix is a problem");
+
+            var waiting = Status(false, FixQuality.None, 0f, double.PositiveInfinity, FixRejection.NoTimestamp);
+            Equal("Waiting for a GPS fix.", LocationPresentation.Describe(waiting), "no fix yet says so");
+            EqualEnum(LocationTone.Neutral, LocationPresentation.Tone(waiting), "waiting is not an error");
+
+            var approximate = Status(false, FixQuality.None, 900f, double.PositiveInfinity, FixRejection.ApproximateLocation);
+            Contains("Precise Location", LocationPresentation.Describe(approximate), "approximate location explains the setting to change");
+            EqualEnum(LocationTone.Bad, LocationPresentation.Tone(approximate), "approximate location is a problem");
+
+            var settling = Status(false, FixQuality.None, 90f, double.PositiveInfinity, FixRejection.Inaccurate);
+            Contains("still settling", LocationPresentation.Describe(settling), "a coarse fix explains it is settling");
+
+            var stale = Status(true, FixQuality.None, 6f, 34.0, FixRejection.None);
+            Contains("signal lost", LocationPresentation.Describe(stale), "an old fix is reported as lost");
+            EqualEnum(LocationTone.Bad, LocationPresentation.Tone(stale), "an old fix is a problem");
+        }
+
         // ------------------------------------------------------------------ helpers
 
         private static SessionView RunningView(PlayerRole role, bool captured, bool withLocalPlayer)
@@ -212,6 +300,34 @@ namespace LeodisOutbreak.EditorTools
         private static void NotEqual(string a, string b, string what)
         {
             Record(a != b, what, "both values were '" + a + "'");
+        }
+
+        private static void EqualEnum<T>(T expected, T actual, string what) where T : struct
+        {
+            Record(expected.Equals(actual), what, "expected " + expected + " but got " + actual);
+        }
+
+        private static GeoFix Fix(double latitude, double longitude, float accuracyMetres, double timestampSeconds)
+        {
+            return new GeoFix
+            {
+                Latitude = latitude,
+                Longitude = longitude,
+                AccuracyMetres = accuracyMetres,
+                TimestampSeconds = timestampSeconds
+            };
+        }
+
+        private static LocationStatus Status(bool hasFix, FixQuality quality, float accuracyMetres, double ageSeconds, FixRejection rejection)
+        {
+            return new LocationStatus
+            {
+                HasFix = hasFix,
+                Quality = quality,
+                AccuracyMetres = accuracyMetres,
+                AgeSeconds = ageSeconds,
+                LastRejection = rejection
+            };
         }
 
         private static void Record(bool passed, string what, string detail)

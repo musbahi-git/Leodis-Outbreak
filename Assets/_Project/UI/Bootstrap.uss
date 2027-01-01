@@ -455,3 +455,25 @@
     color: var(--color-text-muted);
     margin-left: 16px;
 }
+/* ---------- location precision ---------- */
+
+.hud__gps {
+    font-size: 22px;
+    letter-spacing: 1px;
+    color: var(--color-text-muted);
+    white-space: normal;
+    margin-top: -6px;
+    margin-bottom: 18px;
+}
+
+.hud__gps--good {
+    color: #7BD88F;
+}
+
+.hud__gps--caution {
+    color: var(--color-runner);
+}
+
+.hud__gps--bad {
+    color: var(--color-hunter);
+}
