@@ -56,6 +56,9 @@ namespace LeodisOutbreak.Net
         private string _playerToken = string.Empty;
         private string _organiserToken = string.Empty;
         private int _lastSeq;
+#if UNITY_EDITOR
+        private bool _loggedFirstEditorFix;
+#endif
         private bool _polling;
         private Coroutine _pollRoutine;
         private int _consecutiveFailures;
@@ -336,6 +339,15 @@ namespace LeodisOutbreak.Net
             float accuracy;
             if (_location.TryGetFix(out latitude, out longitude, out accuracy))
             {
+#if UNITY_EDITOR
+                if (!_loggedFirstEditorFix)
+                {
+                    _loggedFirstEditorFix = true;
+                    Debug.Log(
+                        "Leodis playtest: first real GPS fix lat=" + latitude +
+                        " lon=" + longitude + " accuracy=" + accuracy + "m");
+                }
+#endif
                 body.Append(",\"position\":{\"lat\":").Append(Json.Num(latitude));
                 body.Append(",\"lon\":").Append(Json.Num(longitude));
                 body.Append(",\"accuracy\":").Append(Json.Num(accuracy));
