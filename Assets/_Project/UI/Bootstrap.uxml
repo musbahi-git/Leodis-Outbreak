@@ -18,19 +18,36 @@
 
                 <ui:VisualElement class="online-card">
                     <ui:Label text="PLAY ONLINE" class="status-card__caption" />
-                    <ui:Label text="YOUR NAME" class="online-card__label" />
-                    <ui:TextField name="name-field" class="field" />
-                    <ui:Label text="SESSION CODE" class="online-card__label" />
-                    <ui:TextField name="code-field" class="field" />
-                    <ui:Button name="join-button" text="Join game" class="button button--secondary" />
-                    <ui:Button name="host-button" text="Host a game" class="button button--ghost" />
-                    <ui:VisualElement name="host-panel" class="host-panel">
+                    <ui:VisualElement name="online-entry">
+                        <ui:Label text="YOUR NAME" class="online-card__label" />
+                        <ui:TextField name="name-field" class="field" />
+                        <ui:Label text="SESSION CODE" class="online-card__label" />
+                        <ui:TextField name="code-field" class="field" />
+                        <ui:Button name="join-button" text="Join game" class="button button--secondary" />
+                        <ui:Button name="host-button" text="Host a game" class="button button--ghost" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="host-panel" class="host-panel lobby-panel--hidden">
                         <ui:Label text="SHARE THIS CODE" class="status-card__caption" />
                         <ui:Label name="host-code" text="------" class="host-panel__code" />
                         <ui:Button name="copy-code-button" text="Copy code" class="button button--ghost" />
                         <ui:Button name="start-hosted-button" text="Start session" class="button button--primary" />
                     </ui:VisualElement>
-                    <ui:Label name="online-status" text="" class="footer" />
+                    <ui:VisualElement name="lobby-panel" class="lobby-panel lobby-panel--hidden">
+                        <ui:Label text="IN THE LOBBY" class="status-card__caption" />
+                        <ui:Label name="lobby-count" text="0 players in the lobby" class="lobby-panel__count" />
+                        <ui:ScrollView name="lobby-roster" mode="Vertical" class="lobby-panel__roster" />
+                        <ui:Label name="lobby-waiting" text="Waiting for the organiser to start." class="lobby-panel__waiting" />
+                        <ui:Button name="leave-lobby-button" text="Leave lobby" class="button button--secondary" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="online-progress">
+                        <ui:VisualElement name="online-spinner" class="spinner spinner--hidden">
+                            <ui:VisualElement class="spinner__dot" />
+                            <ui:VisualElement class="spinner__dot" />
+                            <ui:VisualElement class="spinner__dot" />
+                        </ui:VisualElement>
+                        <ui:Label name="online-status" text="" class="online-progress__label" />
+                    </ui:VisualElement>
+                    <ui:Button name="online-retry-button" text="Retry" class="button button--ghost online-retry online-retry--hidden" />
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement class="home__bottom">

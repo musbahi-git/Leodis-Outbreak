@@ -79,6 +79,7 @@ namespace LeodisOutbreak.EditorTools
             CheckConnectionStatus();
             CheckCaptureDetail();
             CheckCompass();
+            CheckLobby();
             CheckResultsWording();
         }
 
@@ -495,6 +496,48 @@ namespace LeodisOutbreak.EditorTools
             CompassReading aged = CompassPolicy.Nearest(stale);
             Equal(10f, aged.AgeSeconds, "the compass measures how old the sighting is");
             Contains("10 s OLD", CompassPolicy.Caption(aged), "an old sighting is labelled as old");
+        }
+
+        private static void CheckLobby()
+        {
+            Equal("Ready", LobbyPresentation.HomeStatus(null), "no profile is not a returning player");
+
+            var fresh = new PlayerProfile();
+            Equal("Ready", LobbyPresentation.HomeStatus(fresh), "a fresh profile is not a returning player");
+
+            var returning = new PlayerProfile { DisplayName = "Ada", LastSessionCode = "AB12CD" };
+            Equal("Welcome back", LobbyPresentation.HomeStatus(returning), "a remembered name and code welcome the player back");
+
+            var nameOnly = new PlayerProfile { DisplayName = "Ada" };
+            Equal("Ready", LobbyPresentation.HomeStatus(nameOnly), "a name without a code is not a complete return");
+
+            Equal(string.Empty, LobbyPresentation.WaitingMessage(true), "the organiser gets no waiting instruction");
+            Equal("Waiting for the organiser to start.", LobbyPresentation.WaitingMessage(false), "every other player is told who starts");
+
+            Equal("0 players in the lobby", LobbyPresentation.CountText(0), "an empty lobby is counted honestly");
+            Equal("1 player in the lobby", LobbyPresentation.CountText(1), "one player is singular");
+            Equal("4 players in the lobby", LobbyPresentation.CountText(4), "several players are plural");
+            Equal("0 players in the lobby", LobbyPresentation.CountText(-2), "a nonsense count never goes negative");
+
+            var bob = new PlayerView { Id = "bob", DisplayName = "Bob" };
+            var ada = new PlayerView { Id = "ada", DisplayName = "Ada", IsLocalPlayer = true };
+            var cal = new PlayerView { Id = "cal", DisplayName = "Cal" };
+            var players = new List<PlayerView> { bob, ada, cal };
+            List<PlayerView> ordered = LobbyPresentation.Ordered(players);
+            Equal("ada", ordered[0].Id, "the local player is pinned first");
+            Equal("bob", ordered[1].Id, "the rest are alphabetical");
+            Equal("cal", ordered[2].Id, "every player is kept");
+            Equal("Ada (you)", LobbyPresentation.RosterLine(ada), "the local roster row marks the player");
+            Equal("Bob", LobbyPresentation.RosterLine(bob), "other roster rows stay unmarked");
+            Equal("Player", LobbyPresentation.RosterLine(new PlayerView()), "a nameless row has a safe fallback");
+            Equal(0, LobbyPresentation.Ordered(null).Count, "no players means an empty roster");
+            Equal("0", LobbyPresentation.RosterSignature(null), "no players has a stable signature");
+
+            string firstSignature = LobbyPresentation.RosterSignature(players);
+            Equal(firstSignature, LobbyPresentation.RosterSignature(players), "an unchanged roster keeps its signature");
+            cal.DisplayName = "Calvin";
+            players[2] = cal;
+            Equal(false, firstSignature == LobbyPresentation.RosterSignature(players), "a renamed player changes the signature");
         }
 
         private static void CheckResultsWording()

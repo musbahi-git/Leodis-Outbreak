@@ -215,6 +215,101 @@
     margin-bottom: 16px;
 }
 
+.lobby-panel {
+    margin-top: 24px;
+    padding: 24px 28px 28px 28px;
+    background-color: var(--color-bg-raised);
+    border-radius: 24px;
+    border-width: 1px;
+    border-color: var(--color-line);
+}
+
+.lobby-panel--hidden {
+    display: none;
+}
+
+.lobby-panel__count {
+    font-size: 26px;
+    color: var(--color-text-muted);
+    margin-top: 8px;
+    margin-bottom: 12px;
+}
+
+.lobby-panel__roster {
+    max-height: 250px;
+    margin-bottom: 12px;
+}
+
+.lobby-roster__row {
+    font-size: 30px;
+    color: var(--color-text);
+    padding-top: 10px;
+    padding-bottom: 10px;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--color-line);
+}
+
+.lobby-roster__row--local {
+    color: var(--color-local);
+}
+
+.lobby-panel__waiting {
+    font-size: 26px;
+    color: var(--color-text-muted);
+    margin-top: 4px;
+    margin-bottom: 16px;
+    -unity-text-align: middle-center;
+}
+
+.online-progress {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 22px;
+    min-height: 44px;
+}
+
+.online-progress__label {
+    flex-grow: 1;
+    flex-shrink: 1;
+    font-size: 26px;
+    color: var(--color-text-muted);
+    margin-left: 16px;
+}
+
+.spinner {
+    width: 40px;
+    height: 40px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.spinner--hidden {
+    display: none;
+}
+
+.spinner__dot {
+    width: 9px;
+    height: 9px;
+    margin-left: 2px;
+    margin-right: 2px;
+    border-radius: 5px;
+    background-color: rgba(243, 241, 234, 0.18);
+}
+
+.spinner__dot--on {
+    background-color: var(--color-local);
+}
+
+.online-retry {
+    margin-top: 16px;
+}
+
+.online-retry--hidden {
+    display: none;
+}
+
 /* ---------- buttons ---------- */
 
 .button {

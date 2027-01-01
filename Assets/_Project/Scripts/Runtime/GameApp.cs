@@ -23,6 +23,13 @@ namespace LeodisOutbreak
     [DisallowMultipleComponent]
     public sealed class GameApp : MonoBehaviour
     {
+        private enum OnlineRequestKind
+        {
+            None,
+            Join,
+            Host
+        }
+
         [Header("Demo session")]
         [SerializeField] private SessionConfig _demoConfig = new SessionConfig();
 
@@ -68,6 +75,21 @@ namespace LeodisOutbreak
         private Label _onlineStatus;
         private Button _howToPlayButton;
         private Button _copyCodeButton;
+        private VisualElement _onlineEntry;
+        private VisualElement _lobbyPanel;
+        private Label _lobbyCount;
+        private ScrollView _lobbyRoster;
+        private Label _lobbyWaiting;
+        private Button _leaveLobbyButton;
+        private VisualElement _onlineSpinner;
+        private Button _onlineRetryButton;
+        private IVisualElementScheduledItem _spinnerTicker;
+        private int _spinnerStep;
+        private OnlineRequestKind _onlineRequest;
+        private OnlineRequestKind _retryKind;
+        private string _retryName = string.Empty;
+        private string _retryCode = string.Empty;
+        private string _lobbySignature = null;
 
         // Settings
         private Button _settingsButton;
@@ -222,6 +244,14 @@ namespace LeodisOutbreak
             _onlineStatus = _root.Q<Label>("online-status");
             _howToPlayButton = _root.Q<Button>("how-to-play-button");
             _copyCodeButton = _root.Q<Button>("copy-code-button");
+            _onlineEntry = _root.Q<VisualElement>("online-entry");
+            _lobbyPanel = _root.Q<VisualElement>("lobby-panel");
+            _lobbyCount = _root.Q<Label>("lobby-count");
+            _lobbyRoster = _root.Q<ScrollView>("lobby-roster");
+            _lobbyWaiting = _root.Q<Label>("lobby-waiting");
+            _leaveLobbyButton = _root.Q<Button>("leave-lobby-button");
+            _onlineSpinner = _root.Q<VisualElement>("online-spinner");
+            _onlineRetryButton = _root.Q<Button>("online-retry-button");
 
             _settingsButton = _root.Q<Button>("settings-button");
             _settingsScreen = _root.Q<VisualElement>("settings-screen");
@@ -384,6 +414,16 @@ namespace LeodisOutbreak
                 _copyCodeButton.clicked += OnCopyCodeClicked;
             }
 
+            if (_leaveLobbyButton != null)
+            {
+                _leaveLobbyButton.clicked += OnLeaveLobbyClicked;
+            }
+
+            if (_onlineRetryButton != null)
+            {
+                _onlineRetryButton.clicked += OnOnlineRetryClicked;
+            }
+
             if (_captureDismiss != null)
             {
                 _captureDismiss.clicked += HideCaptureBanner;
@@ -537,9 +577,24 @@ namespace LeodisOutbreak
                 _copyCodeButton.clicked -= OnCopyCodeClicked;
             }
 
+            if (_leaveLobbyButton != null)
+            {
+                _leaveLobbyButton.clicked -= OnLeaveLobbyClicked;
+            }
+
+            if (_onlineRetryButton != null)
+            {
+                _onlineRetryButton.clicked -= OnOnlineRetryClicked;
+            }
+
             if (_helpBackButton != null)
             {
                 _helpBackButton.clicked -= OnHelpBackClicked;
+            }
+
+            if (_spinnerTicker != null)
+            {
+                _spinnerTicker.Pause();
             }
 
             _backend.ViewChanged -= OnViewChanged;
@@ -630,11 +685,10 @@ namespace LeodisOutbreak
         {
             _hosting = false;
             _rosterSignature = null;
-            if (_hostPanel != null)
-            {
-                _hostPanel.style.display = DisplayStyle.None;
-            }
-
+            _lobbySignature = null;
+            ClearOnlineFailure();
+            SetOnlineBusy(false);
+            HideLobbyPanels();
             SetOnlineStatus(string.Empty);
             _backend.ResetToLobby();
         }
@@ -656,16 +710,23 @@ namespace LeodisOutbreak
 
             if (displayName.Length == 0)
             {
+                ClearOnlineFailure();
                 SetOnlineStatus("Enter your name first.");
                 return;
             }
 
             if (code.Length != 6)
             {
+                ClearOnlineFailure();
                 SetOnlineStatus("Session codes are six characters.");
                 return;
             }
 
+            StartJoin(displayName, code);
+        }
+
+        private void StartJoin(string displayName, string code)
+        {
             EnsureRemote();
             if (_remote == null)
             {
@@ -679,6 +740,7 @@ namespace LeodisOutbreak
             }
 
             RememberIdentity(displayName, code);
+            BeginOnlineRequest(OnlineRequestKind.Join, displayName, code);
             SetOnlineStatus("Joining " + code + "...");
             StartCoroutine(_remote.JoinCoroutine(code, displayName, OnRemoteReady));
         }
@@ -693,10 +755,16 @@ namespace LeodisOutbreak
 
             if (displayName.Length == 0)
             {
+                ClearOnlineFailure();
                 SetOnlineStatus("Enter your name first.");
                 return;
             }
 
+            StartHost(displayName);
+        }
+
+        private void StartHost(string displayName)
+        {
             RememberIdentity(displayName, null);
             EnsureRemote();
             if (_remote == null)
@@ -705,6 +773,7 @@ namespace LeodisOutbreak
             }
 
             _hosting = true;
+            BeginOnlineRequest(OnlineRequestKind.Host, displayName, string.Empty);
             SetOnlineStatus("Creating a session...");
             StartCoroutine(_remote.HostCoroutine(displayName, OnRemoteReady));
         }
@@ -722,13 +791,16 @@ namespace LeodisOutbreak
 
         private void OnRemoteReady(bool success, string message)
         {
+            EndOnlineRequest();
             SetOnlineStatus(message);
             if (!success || _remote == null)
             {
                 _hosting = false;
+                ShowOnlineRetry();
                 return;
             }
 
+            ClearOnlineFailure();
             if (_hostPanel != null)
             {
                 _hostPanel.style.display = _hosting ? DisplayStyle.Flex : DisplayStyle.None;
@@ -740,6 +812,159 @@ namespace LeodisOutbreak
             }
 
             UseBackend(_remote);
+        }
+
+        private void OnOnlineRetryClicked()
+        {
+            if (_onlineRequest != OnlineRequestKind.None || _retryKind == OnlineRequestKind.None)
+            {
+                return;
+            }
+
+            if (_retryKind == OnlineRequestKind.Join)
+            {
+                StartJoin(_retryName, _retryCode);
+                return;
+            }
+
+            StartHost(_retryName);
+        }
+
+        private void OnLeaveLobbyClicked()
+        {
+            _hosting = false;
+            _lobbySignature = null;
+            ClearOnlineFailure();
+            SetOnlineBusy(false);
+            HideLobbyPanels();
+            SetOnlineStatus(string.Empty);
+            _backend.ResetToLobby();
+        }
+
+        private void BeginOnlineRequest(OnlineRequestKind kind, string displayName, string code)
+        {
+            _onlineRequest = kind;
+            _retryKind = kind;
+            _retryName = displayName ?? string.Empty;
+            _retryCode = code ?? string.Empty;
+            HideOnlineRetry();
+            SetOnlineBusy(true);
+        }
+
+        private void EndOnlineRequest()
+        {
+            _onlineRequest = OnlineRequestKind.None;
+            SetOnlineBusy(false);
+        }
+
+        private void SetOnlineBusy(bool busy)
+        {
+            if (_joinButton != null)
+            {
+                _joinButton.SetEnabled(!busy);
+            }
+
+            if (_hostButton != null)
+            {
+                _hostButton.SetEnabled(!busy);
+            }
+
+            if (_startButton != null)
+            {
+                _startButton.SetEnabled(!busy);
+            }
+
+            if (_onlineSpinner == null)
+            {
+                return;
+            }
+
+            _onlineSpinner.EnableInClassList("spinner--hidden", !busy);
+            if (busy)
+            {
+                if (_spinnerTicker == null)
+                {
+                    _spinnerTicker = _onlineSpinner.schedule.Execute(TickOnlineSpinner).Every(140);
+                }
+
+                if (_profile != null && _profile.ReduceMotion)
+                {
+                    _spinnerTicker.Pause();
+                    SetSpinnerStep(0);
+                }
+                else
+                {
+                    _spinnerTicker.Resume();
+                    TickOnlineSpinner();
+                }
+
+                return;
+            }
+
+            if (_spinnerTicker != null)
+            {
+                _spinnerTicker.Pause();
+            }
+        }
+
+        private void TickOnlineSpinner()
+        {
+            SetSpinnerStep(_spinnerStep + 1);
+        }
+
+        private void SetSpinnerStep(int step)
+        {
+            _spinnerStep = step;
+            if (_onlineSpinner == null)
+            {
+                return;
+            }
+
+            int active = ((step % 3) + 3) % 3;
+            for (int i = 0; i < _onlineSpinner.childCount; i++)
+            {
+                _onlineSpinner.ElementAt(i).EnableInClassList("spinner__dot--on", i == active);
+            }
+        }
+
+        private void ShowOnlineRetry()
+        {
+            if (_onlineRetryButton != null)
+            {
+                _onlineRetryButton.EnableInClassList("online-retry--hidden", false);
+            }
+        }
+
+        private void HideOnlineRetry()
+        {
+            if (_onlineRetryButton != null)
+            {
+                _onlineRetryButton.EnableInClassList("online-retry--hidden", true);
+            }
+        }
+
+        private void ClearOnlineFailure()
+        {
+            _retryKind = OnlineRequestKind.None;
+            HideOnlineRetry();
+        }
+
+        private void HideLobbyPanels()
+        {
+            if (_hostPanel != null)
+            {
+                _hostPanel.style.display = DisplayStyle.None;
+            }
+
+            if (_lobbyPanel != null)
+            {
+                _lobbyPanel.EnableInClassList("lobby-panel--hidden", true);
+            }
+
+            if (_onlineEntry != null)
+            {
+                _onlineEntry.style.display = DisplayStyle.Flex;
+            }
         }
 
         private void EnsureRemote()
@@ -1356,13 +1581,24 @@ namespace LeodisOutbreak
             bool online = _remote != null && _remote.HasJoined && object.ReferenceEquals(_backend, _remote);
             if (!online)
             {
-                _statusLabel.text = "Ready";
+                _statusLabel.text = LobbyPresentation.HomeStatus(_profile);
                 _startButton.SetEnabled(true);
+                HideLobbyPanels();
                 return;
             }
 
             _statusLabel.text = "Online";
             _startButton.SetEnabled(false);
+
+            if (_onlineEntry != null)
+            {
+                _onlineEntry.style.display = DisplayStyle.None;
+            }
+
+            if (_lobbyPanel != null)
+            {
+                _lobbyPanel.EnableInClassList("lobby-panel--hidden", false);
+            }
 
             string status = _remote.StatusMessage;
             if (string.IsNullOrEmpty(status))
@@ -1371,15 +1607,56 @@ namespace LeodisOutbreak
             }
 
             SetOnlineStatus(status);
+            RenderLobbyRoster(view);
 
+            bool isOrganiser = _hosting && _remote.IsOrganiser;
             if (_hostPanel != null)
             {
-                bool showHostPanel = _hosting && _remote.IsOrganiser;
-                _hostPanel.style.display = showHostPanel ? DisplayStyle.Flex : DisplayStyle.None;
-                if (showHostPanel && _hostCode != null)
+                _hostPanel.style.display = isOrganiser ? DisplayStyle.Flex : DisplayStyle.None;
+                if (isOrganiser && _hostCode != null)
                 {
                     _hostCode.text = _remote.SessionCode;
                 }
+            }
+
+            if (_lobbyWaiting != null)
+            {
+                _lobbyWaiting.text = LobbyPresentation.WaitingMessage(isOrganiser);
+                _lobbyWaiting.style.display = string.IsNullOrEmpty(_lobbyWaiting.text)
+                    ? DisplayStyle.None
+                    : DisplayStyle.Flex;
+            }
+        }
+
+        private void RenderLobbyRoster(SessionView view)
+        {
+            if (_lobbyRoster == null)
+            {
+                return;
+            }
+
+            string signature = LobbyPresentation.RosterSignature(view.Players);
+            if (string.Equals(signature, _lobbySignature, System.StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _lobbySignature = signature;
+            _lobbyRoster.Clear();
+
+            List<PlayerView> ordered = LobbyPresentation.Ordered(view.Players);
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                PlayerView player = ordered[i];
+                var row = new Label(LobbyPresentation.RosterLine(player));
+                row.AddToClassList("lobby-roster__row");
+                row.EnableInClassList("lobby-roster__row--local", player.IsLocalPlayer);
+                _lobbyRoster.Add(row);
+            }
+
+            if (_lobbyCount != null)
+            {
+                _lobbyCount.text = LobbyPresentation.CountText(view.Players.Count);
             }
         }
 

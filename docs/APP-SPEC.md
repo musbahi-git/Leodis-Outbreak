@@ -56,11 +56,11 @@ join, host), primary Start button, footer.
 | Idle | Status `Ready`, Start enabled, join/host available. | Built |
 | Name missing | Inline message `Enter your name first.` No navigation. | Built |
 | Code malformed | Inline message `Session codes are six characters.` | Built |
-| Joining | `Joining ABC123...`, buttons disabled, spinner affordance. | Designed |
+| Joining | `Joining ABC123...`, buttons disabled, spinner affordance. | Built |
 | Hosting | `Creating a session...`, then the host panel with a shareable code. | Built |
 | Joined, in lobby | Status `Online`, Start disabled, live player count. | Built |
-| Server unreachable | Specific message plus a Retry action. Never a silent failure. | Designed |
-| Returning player | Name prefilled, last code prefilled, status `Welcome back`. | Designed |
+| Server unreachable | Specific message plus a Retry action. Never a silent failure. | Built |
+| Returning player | Name prefilled, last code prefilled, status `Welcome back`. | Built |
 
 Copy rules: the status line is a sentence fragment without a full stop when it is a
 state (`Ready`), and a full sentence with a stop when it is an instruction
@@ -82,11 +82,11 @@ Status: **Built**. Home also carries a How to play button, and the sheet can be 
 
 | Feature | Behaviour | Status |
 |--|--|--|
-| Player list | Names with role once assigned; the local player marked. | Designed |
+| Player list | Names with role once assigned; the local player marked. | Built |
 | Share code | Large code plus a Copy button that puts it on the clipboard. | Built |
 | Organiser controls | Start session, visible only to the organiser. | Built |
-| Non-organiser message | `Waiting for the organiser to start.` | Designed |
-| Left the lobby | Explicit Leave action returning Home without killing the session for others. | Designed |
+| Non-organiser message | `Waiting for the organiser to start.` | Built |
+| Left the lobby | Explicit Leave action returning Home without killing the session for others. | Built |
 
 ## 5. HUD
 
