@@ -25,6 +25,7 @@ const STATIC_FILES = new Map([
   ["/play/index.html", ["public/index.html", "text/html; charset=utf-8"]],
   ["/play/app.js", ["public/app.js", "text/javascript; charset=utf-8"]],
   ["/play/core.js", ["public/core.js", "text/javascript; charset=utf-8"]],
+  ["/play/location.js", ["public/location.js", "text/javascript; charset=utf-8"]],
   ["/play/leeds.js", ["public/leeds.js", "text/javascript; charset=utf-8"]],
   ["/play/leeds-route.js", ["public/leeds-route.js", "text/javascript; charset=utf-8"]],
   ["/play/leeds-map.js", ["public/leeds-map.js", "text/javascript; charset=utf-8"]],

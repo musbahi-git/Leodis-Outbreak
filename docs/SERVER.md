@@ -13,7 +13,7 @@ exists.
 
 ```bash
 cd server
-node --test test/        # 73 tests
+node --test test/        # 84 tests
 node src/index.js        # listens on http://localhost:8080
 ```
 
@@ -44,7 +44,8 @@ HTTPS tunnel. A deployed server is HTTPS and needs neither.
 | Path | File | Purpose |
 | --- | --- | --- |
 | `/play` | `public/index.html` | Name entry, lobby, game screen with map, admin panel and event log |
-| `/play/app.js` | `public/app.js` | DOM, geolocation, long-poll loop, map lifecycle, admin controls |
+| `/play/app.js` | `public/app.js` | DOM, location integration, long-poll loop, map lifecycle, admin controls |
+| `/play/location.js` | `public/location.js` | Real GPS first fix, watch recovery and iPhone-safe location diagnostics |
 | `/play/core.js` | `public/core.js` | Pure helpers (clock, projection, labels, event log) |
 | `/play/leeds.js` | `public/leeds.js` | 17 verified Leeds landmarks, elevations, presets and route order |
 | `/play/leeds-map.js` | `public/leeds-map.js` | MapLibre map, 3D buildings, terrain, route, area, pins and compass |
@@ -58,10 +59,13 @@ same origin as the API means there is no CORS configuration and no second deploy
 
 The client speaks exactly the same HTTP contract as the Unity client (`POST /v1/sync` with
 `waitMs`, bearer player token, snapshot rendering), so a browser session exercises the real
-server. Location comes from `navigator.geolocation` only: permission is requested inside the join
-or host tap, and a refusal blocks play with an explicit message rather than substituting a
-position. There is no simulation control. Start also stays disabled until two players have
-joined, so a browser hunt is always a real two-player game.
+server. Location comes from `navigator.geolocation` only: permission is requested from the first
+location action (Check location, Playtest here, Join or Host), and a refusal blocks play with an
+explicit message rather than substituting a position. There is no simulation control. A normal
+start stays disabled until two players have joined, so a browser hunt is a real two-player game.
+The explicit **Playtest here** flow is the one-player exception: it creates a real server session
+with `practice: true` at the current position, so GPS and the full sync loop can be tested on one
+phone without inventing a second player.
 
 `public/core.js` duplicates the small equirectangular projection in `src/geo.js` because the
 browser cannot import server modules. `test/webclient.test.js` asserts the two produce identical
@@ -186,7 +190,8 @@ the lobby phase. Names are trimmed and length-checked.
 ### `POST /v1/sessions/:code/start`
 
 Organiser bearer token required. Body may include `{ "practice": true }`, which starts a solo
-game with no hunters — useful for testing on a real phone without a second player.
+game with no hunters. The browser client's **Playtest here** button uses this path after a real
+location fix, so the same flow works without a second player.
 
 ### `POST /v1/sessions/:code/end`
 
@@ -324,7 +329,7 @@ cd server
 node --test test/
 ```
 
-73 tests, no dependencies to install first:
+84 tests, no dependencies to install first:
 
 | File | Covers |
 | --- | --- |
@@ -332,7 +337,8 @@ node --test test/
 | `test/session.test.js` | Roles, timers, reveals, captures, boundaries, persistence, the null-free snapshot |
 | `test/api.test.js` | Every route, bearer auth, error envelopes, the status page not leaking codes |
 | `test/admin.test.js` | Passcode checking, token expiry, request throttling, admin game creation and settings |
-| `test/webclient.test.js` | Client helpers, projection parity with `src/geo.js`, static file serving, real map data and the exact request sequence the browser makes |
+| `test/webclient.test.js` | Client helpers, projection parity with `src/geo.js`, static file serving, real map data, the solo playtest request and the exact request sequence the browser makes |
+| `test/location.test.js` | First-fix ordering, permission refusal, watch timeout recovery, resume refresh, cleanup and the browser timer regression |
 
 `.github/workflows/server-tests.yml` runs the suite on Node 20 and 22 for every push and pull
 request that touches `server/`, then boots the real server, waits for `/healthz` and fetches

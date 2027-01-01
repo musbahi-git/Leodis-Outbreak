@@ -15,6 +15,7 @@ import {
 } from "./core.js";
 import { ADMIN_AREA_PRESETS, findAreaPreset } from "./leeds.js";
 import { createLeedsMap, compassPoint } from "./leeds-map.js";
+import { LocationTracker, LOCATION_STATUS, describeLocationFix } from "./location.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -28,6 +29,9 @@ const els = {
   code: $("code"),
   join: $("join"),
   host: $("host"),
+  playtest: $("playtest"),
+  locationCheck: $("location-check"),
+  locationStatus: $("location-status"),
   homeNote: $("home-note"),
   lobbyCode: $("lobby-code"),
   lobbyPlayers: $("lobby-players"),
@@ -158,63 +162,92 @@ function setNote(element, text) {
 
 // ------------------------------------------------------------------ location
 
-let watchId = null;
-let locationRequest = null;
+let locationTracker = null;
 
-/**
- * Starts watching the device position and resolves to whether location may be used.
- * A refusal is a hard stop: the game is location-based, so there is no synthetic fallback.
- */
-function startGeolocation() {
-  if (locationRequest) return locationRequest;
+function ensureLocationTracker() {
+  if (locationTracker) return locationTracker;
 
-  locationRequest = new Promise((resolve) => {
-    if (!navigator.geolocation) {
-      state.gpsNote = "This browser has no location support, so the game cannot be played here.";
-      resolve(false);
-      return;
-    }
-
-    let settled = false;
-    const settle = (allowed) => {
-      if (settled) return;
-      settled = true;
-      resolve(allowed);
-    };
-
-    watchId = navigator.geolocation.watchPosition(
-      (position) => {
-        state.fix = {
-          lat: position.coords.latitude,
-          lon: position.coords.longitude,
-          accuracy: Math.round(position.coords.accuracy || 0),
-        };
-        state.gpsNote = "";
-        settle(true);
-      },
-      (error) => {
-        if (error.code === 1) {
-          state.gpsNote =
-            "Location permission is required to play. Allow location for this site in your browser settings, then reload.";
-          // Allow another attempt, in case permission is granted without a reload.
-          locationRequest = null;
-          settle(false);
-          return;
-        }
-        // Permission was granted but there is no fix yet; keep watching.
-        state.gpsNote = "Waiting for a GPS fix.";
-        settle(true);
-      },
-      { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
-    );
+  locationTracker = new LocationTracker({
+    geolocation: navigator.geolocation,
+    secureContext: window.isSecureContext !== false,
+    onChange(fix) {
+      state.fix = fix;
+      state.gpsNote = "";
+      renderLocationStatus();
+    },
+    onStatus({ message, fix }) {
+      if (fix) state.fix = fix;
+      state.gpsNote = message || "";
+      renderLocationStatus();
+    },
   });
 
-  return locationRequest;
+  return locationTracker;
+}
+
+function renderLocationStatus() {
+  if (!els.locationStatus) return;
+
+  const fix = locationTracker ? locationTracker.current() : null;
+  const status = locationTracker ? locationTracker.status : LOCATION_STATUS.Idle;
+  const failed =
+    status === LOCATION_STATUS.Denied ||
+    status === LOCATION_STATUS.Unavailable ||
+    status === LOCATION_STATUS.Timeout ||
+    status === LOCATION_STATUS.Insecure ||
+    status === LOCATION_STATUS.Unsupported;
+
+  let text;
+  if (fix) {
+    text = "Location ready: " + describeLocationFix(fix) + ".";
+  } else if (state.gpsNote) {
+    text = state.gpsNote;
+  } else {
+    text = "Location is requested when you tap Join, Host or Playtest.";
+  }
+
+  els.locationStatus.textContent = text;
+  els.locationStatus.classList.toggle("ok", Boolean(fix));
+  els.locationStatus.classList.toggle("error", !fix && failed);
+}
+
+/**
+ * Requests one real device fix and resolves to whether it is safe to enter a location game.
+ * Called synchronously from a tap so iOS can show the permission prompt inside that gesture.
+ */
+async function startGeolocation() {
+  const tracker = ensureLocationTracker();
+  const result = await tracker.start();
+  if (!result.ok) {
+    state.gpsNote = result.message;
+    renderLocationStatus();
+    return false;
+  }
+
+  state.fix = result.fix || tracker.current();
+  state.gpsNote = "";
+  renderLocationStatus();
+  return Boolean(state.fix);
 }
 
 function currentPosition() {
-  if (!state.fix) return null;
-  return { lat: state.fix.lat, lon: state.fix.lon, accuracy: state.fix.accuracy };
+  const fix = locationTracker ? locationTracker.current() : null;
+  if (!fix) return null;
+  return { lat: fix.lat, lon: fix.lon, accuracy: fix.accuracy };
+}
+
+function stopLocation() {
+  if (!locationTracker) return;
+  locationTracker.stop();
+  locationTracker = null;
+  state.fix = null;
+  state.gpsNote = "";
+  renderLocationStatus();
+}
+
+function resumeLocation() {
+  if (document.visibilityState === "hidden" || !locationTracker) return;
+  locationTracker.resume();
 }
 
 // ------------------------------------------------------------------ polling
@@ -222,13 +255,7 @@ function currentPosition() {
 function stopPolling() {
   state.polling = false;
   state.pollTicket += 1;
-  if (watchId !== null && navigator.geolocation) {
-    navigator.geolocation.clearWatch(watchId);
-    watchId = null;
-    // The next game needs a fresh watch: the old one ended with the previous session, and a
-    // resolved permission promise must not make startGeolocation think one is still running.
-    locationRequest = null;
-  }
+  stopLocation();
 }
 
 function startPolling() {
@@ -366,6 +393,81 @@ async function onHost() {
   } finally {
     els.host.disabled = false;
   }
+}
+
+async function onPlaytest() {
+  const name = els.name.value.trim() || "Playtest";
+
+  els.playtest.disabled = true;
+  setStatus("Checking location...");
+
+  // This is a real solo game against the real server. It is centred on the phone's actual
+  // position so GPS, the map and the sync loop can be field-tested anywhere, not only inside the
+  // Woodhouse Moor event area.
+  const allowed = await startGeolocation();
+  const position = currentPosition();
+  if (!allowed || !position) {
+    setStatus("Location needs attention");
+    els.playtest.disabled = false;
+    return;
+  }
+
+  setStatus("Creating solo playtest...");
+  let created = null;
+
+  try {
+    created = await post("/v1/sessions", {
+      config: {
+        centreLat: position.lat,
+        centreLon: position.lon,
+        areaRadiusMetres: 300,
+        durationSeconds: 1200,
+        revealIntervalSeconds: 60,
+        startingHunterCount: 0,
+        boundaryStrikeLimit: 10,
+      },
+    });
+    const joined = await post("/v1/sessions/" + created.code + "/join", { name });
+    await post(
+      "/v1/sessions/" + created.code + "/start",
+      { practice: true },
+      created.organiserToken
+    );
+
+    state.code = created.code;
+    state.organiserToken = created.organiserToken;
+    state.playerToken = joined.playerToken;
+    state.area = created.area;
+    state.seq = 0;
+    state.events = [];
+    state.view = null;
+
+    setNote(els.homeNote, "");
+    setNote(els.gameCaption, "Starting solo playtest...");
+    setStatus("Solo playtest live", true);
+    showScreen(els.game);
+    startPolling();
+  } catch (error) {
+    if (created) {
+      try {
+        await post("/v1/sessions/" + created.code + "/end", {}, created.organiserToken);
+      } catch {
+        // Best effort: the original error is the useful one to show.
+      }
+    }
+    setNote(els.homeNote, error.message);
+    setStatus("Ready");
+  } finally {
+    els.playtest.disabled = false;
+  }
+}
+
+async function onCheckLocation() {
+  els.locationCheck.disabled = true;
+  setStatus("Checking location...");
+  const allowed = await startGeolocation();
+  setStatus(allowed ? "Location ready" : "Location needs attention", allowed);
+  els.locationCheck.disabled = false;
 }
 
 async function onStart() {
@@ -832,6 +934,8 @@ function renderEnd(snapshot) {
 
 els.join.addEventListener("click", () => void onJoin());
 els.host.addEventListener("click", () => void onHost());
+els.playtest.addEventListener("click", () => void onPlaytest());
+els.locationCheck.addEventListener("click", () => void onCheckLocation());
 els.start.addEventListener("click", () => void onStart());
 els.endButton.addEventListener("click", () => void onEnd());
 els.leave.addEventListener("click", () => {
@@ -855,4 +959,11 @@ els.adminCode.addEventListener("keydown", (event) => {
   if (event.key === "Enter") void onAdminUnlock();
 });
 
+// iOS Safari can suspend or stop the geolocation watch when the page is backgrounded. Re-check
+// and rebuild it whenever the page becomes visible again, and again on a normal window focus.
+document.addEventListener("visibilitychange", resumeLocation);
+window.addEventListener("pageshow", resumeLocation);
+window.addEventListener("focus", resumeLocation);
+
+renderLocationStatus();
 showScreen(els.home);

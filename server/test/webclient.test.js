@@ -221,6 +221,7 @@ test("the play client has no synthetic position path", async () => {
   const files = {
     "app.js": await readFile(new URL("../public/app.js", import.meta.url), "utf8"),
     "core.js": await readFile(new URL("../public/core.js", import.meta.url), "utf8"),
+    "location.js": await readFile(new URL("../public/location.js", import.meta.url), "utf8"),
     "index.html": await readFile(new URL("../public/index.html", import.meta.url), "utf8"),
   };
 
@@ -228,7 +229,9 @@ test("the play client has no synthetic position path", async () => {
     assert.doesNotMatch(source, /simulat/i, `${name} must not contain a simulation path`);
   }
 
-  assert.match(files["app.js"], /navigator\.geolocation\.watchPosition/, "app.js must watch real GPS");
+  assert.match(files["app.js"], /geolocation: navigator\.geolocation/, "app.js must use the real API");
+  assert.match(files["location.js"], /watchPosition/, "the location controller must watch real GPS");
+  assert.match(files["location.js"], /getCurrentPosition/, "the controller must request a first real fix");
 });
 
 // ------------------------------------------------------------------ static files
@@ -239,6 +242,8 @@ test("the browser client is served at /play", async () => {
   assert.match(response.headers.get("content-type"), /text\/html/);
   assert.match(response.text, /Leodis: Outbreak/);
   assert.match(response.text, /\/play\/app\.js/);
+  assert.match(response.text, /id="playtest"/, "the browser must expose the solo playtest");
+  assert.match(response.text, /id="location-status"/, "the phone must show a visible GPS status");
   assert.match(response.text, /class="map-attrib"/, "the map must carry visible data credits");
   assert.match(response.text, /https:\/\/www\.openstreetmap\.org\/copyright/);
   assert.match(response.text, /https:\/\/openfreemap\.org\//);
@@ -250,6 +255,12 @@ test("the client scripts are served as javascript", async () => {
   assert.equal(app.status, 200);
   assert.match(app.headers.get("content-type"), /javascript/);
   assert.match(app.text, /onJoin/);
+  assert.match(app.text, /onPlaytest/);
+
+  const location = await api("/play/location.js");
+  assert.equal(location.status, 200);
+  assert.match(location.headers.get("content-type"), /javascript/);
+  assert.match(location.text, /export class LocationTracker/);
 
   const core = await api("/play/core.js");
   assert.equal(core.status, 200);
@@ -316,8 +327,8 @@ test("the exact sequence the browser performs returns what it renders", async ()
   assert.equal(created.status, 201, created.text);
   const { code, organiserToken } = created.json;
 
-  // A real hunt needs two players: the browser disables Start until then and never asks for a
-  // practice session, so this mirrors what a host and a guest actually do.
+  // A normal hunt needs two players: the browser disables Start until then. The separate solo
+  // playtest has its own explicit practice request, covered by the next test.
   const host = await api(`/v1/sessions/${code}/join`, { method: "POST", body: { name: "Browser" } });
   assert.equal(host.status, 201, host.text);
   const guest = await api(`/v1/sessions/${code}/join`, { method: "POST", body: { name: "Guest" } });
@@ -370,6 +381,71 @@ test("the exact sequence the browser performs returns what it renders", async ()
       assert.equal(typeof player.position.lon, "number");
     }
   }
+});
+
+test("the solo playtest is one real player at the phone's position", async () => {
+  const centreLat = 53.80657;
+  const centreLon = -1.55579;
+
+  const created = await api("/v1/sessions", {
+    method: "POST",
+    body: {
+      config: {
+        centreLat,
+        centreLon,
+        areaRadiusMetres: 300,
+        durationSeconds: 1200,
+        revealIntervalSeconds: 60,
+        startingHunterCount: 0,
+        boundaryStrikeLimit: 10,
+      },
+    },
+  });
+  assert.equal(created.status, 201, created.text);
+  assert.deepEqual(created.json.area, {
+    centerLat: centreLat,
+    centerLon: centreLon,
+    radiusMetres: 300,
+  });
+
+  const { code, organiserToken } = created.json;
+  const joined = await api(`/v1/sessions/${code}/join`, {
+    method: "POST",
+    body: { name: "Playtest" },
+  });
+  assert.equal(joined.status, 201, joined.text);
+
+  const started = await api(`/v1/sessions/${code}/start`, {
+    method: "POST",
+    body: { practice: true },
+    token: organiserToken,
+  });
+  assert.equal(started.status, 200, started.text);
+
+  const synced = await api("/v1/sync", {
+    method: "POST",
+    body: {
+      code,
+      lastSeq: 0,
+      waitMs: 0,
+      position: { lat: centreLat, lon: centreLon, accuracy: 8 },
+    },
+    token: joined.json.playerToken,
+  });
+  assert.equal(synced.status, 200, synced.text);
+
+  const snapshot = synced.json.snapshot;
+  assert.equal(snapshot.phase, "running");
+  assert.equal(snapshot.players.length, 1);
+  assert.equal(snapshot.players[0].role, "runner");
+  assert.equal(snapshot.players[0].hasPosition, true);
+  assert.equal(snapshot.area.centerLat, centreLat);
+  assert.equal(snapshot.area.centerLon, centreLon);
+  assert.equal(snapshot.area.radiusMetres, 300);
+  assert.ok(
+    snapshot.events.some((event) => /Practice session: no hunters/.test(event.message)),
+    "the server must mark this as a practice session"
+  );
 });
 
 test("the Docker image ships the browser client", async () => {

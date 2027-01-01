@@ -43,10 +43,14 @@ be demonstrated. Do not let UI polish or architecture planning delay the next wo
 - Add Cesium to Unity only after milestone 1 is complete on the iPhone. The browser map already
   gives a real 3D view without waiting for an App Store build.
 
-## 4. Location on iOS and Android — client written, unverified on device
+## 4. Location — browser controller tested, native clients unverified on device
 
 - [x] Foreground location behind `LocationProvider` (`Input.location`, 5 m / 1 s updates,
       fixes worse than 75 m rejected, explicit denied/disabled states).
+- [x] Browser real-GPS controller with a first-fix requirement, explicit permission/timeout/
+      insecure-context errors, a 30 s watch rebuild, stale-fix rejection and resume refresh.
+      Verified in controlled Chrome at a Leeds position, including recovery after a watch timeout.
+- [ ] Verify the browser controller and location prompt on a physical iPhone in Safari.
 - [ ] Measure update freshness and battery drain on the iPhone.
 - [ ] Investigate what is possible when the screen is locked on iOS (background location
       permission, "Always" authorisation, limits imposed by the OS). Do not promise uninterrupted
@@ -56,13 +60,15 @@ be demonstrated. Do not let UI polish or architecture planning delay the next wo
 ## 5. Backend and one complete small-group loop — server and browser client done, Unity client unverified
 
 - [x] Backend chosen: authoritative Node.js service in `server/`, zero runtime dependencies.
-      Owns hidden runner coordinates, reveals, captures, boundaries and disconnects. 73 tests
+      Owns hidden runner coordinates, reveals, captures, boundaries and disconnects. 84 tests
       passing; API and deployment documented in `docs/SERVER.md`.
 - [x] `RemoteBackend : IGameBackend`, plus join/host UI on the home screen. Lobby, roles, start,
       reveals, captures, end, practice mode for a solo field test.
 - [x] Browser play client at `/play`, served by the server itself. A full loop was driven in
-      Chrome: host, second player joins by code, start, real browser geolocation, end. Tests run in
-      GitHub Actions on Node 20 and 22.
+      Chrome: host, second player joins by code, start, real browser geolocation, end. A separate
+      solo playtest was driven from a controlled Leeds location, including location-watch recovery.
+      The GitHub Actions workflow targets Node 20 and 22, but the repository account's billing lock
+      currently prevents jobs from starting; the 84-test suite is run locally.
 - [x] Deploy the server to a host and put the real URL in `GameConfig.DefaultServerUrl`.
       Live at `https://leodis-outbreak.onrender.com` on Render's free tier; it sleeps when idle.
 - [x] Server-checked admin panel at `/play`: passcode login, game creation with Leeds area and

@@ -17,8 +17,8 @@ Captured runners become hunters.
 | Unity project, Git, GitHub, Build Automation linked | Done |
 | Bootstrap screen (title, `Ready` → `Started`) | Done, rebuilt on UI Toolkit |
 | On-device Unity demo mode with synthetic players, reveals, captures, stylised 2D map | Implemented, awaiting device test |
-| Authoritative game server (73 tests, 300-player local load test) | Done, live on Render's free tier |
-| Browser play client at `/play`, served by the game server | Working: hosted, joined, started, played and ended in a real browser |
+| Authoritative game server (84 tests, 300-player local load test) | Done, live on Render's free tier |
+| Browser play client at `/play`, served by the game server | Working: hosted, joined, ran a solo playtest, played and ended in a real browser |
 | Real 3D Leeds map in the browser client | Working: OpenStreetMap building extrusions, terrain, landmarks, route and compass rendered at true coordinates |
 | Server-checked admin panel | Working: passcode login, game creation, settings, start/end and admin lock |
 | Server tests in GitHub Actions (Node 20 and 22) | Workflow added; GitHub is not starting jobs because the account is locked for a billing issue |
@@ -32,7 +32,9 @@ Captured runners become hunters.
 Nothing in the Unity online path has run on a phone yet, and the Unity project has not been
 compiled since the networking code was added. The browser client at `/play` has been driven end
 to end in Chrome — hosted, joined from a second tab, started, played with real browser
-geolocation, ended — so the server and the HTTP contract it shares with Unity are exercised. The
+geolocation, ended — and separately ran a solo playtest from a controlled Leeds location,
+including automatic recovery after a location-watch timeout. The server and the HTTP contract
+it shares with Unity are therefore exercised by a real browser client. The
 3D map was inspected close-up at Leeds city centre: real building extrusions, terrain and street
 labels rendered, with 42 buildings in view and 24 above 25 m. Treat the Unity client as ready for
 its first editor compile, not as proven.
@@ -102,14 +104,15 @@ docs/                           architecture, server API, roadmap, decisions, wo
 
 ```bash
 cd server
-node --test test/        # 73 tests
+node --test test/        # 84 tests
 node src/index.js        # http://localhost:8080
 ```
 
 Open <http://localhost:8080/play> for the browser client: enter a name, host a game, and the
 six-character code appears in the lobby. It is served by the game server itself, so it needs no
 separate deployment and no App Store or signing step. The same client is live at
-<https://leodis-outbreak.onrender.com/play>.
+<https://leodis-outbreak.onrender.com/play>. For the zero-install iPhone route, including
+Safari location settings, see [`docs/IPHONE-PLAYTEST.md`](docs/IPHONE-PLAYTEST.md).
 
 The home screen also has an **Admin** button. It opens a passcode screen; the server checks the
 code and returns a short-lived admin token. From the panel you can create a game with a Leeds
@@ -119,9 +122,10 @@ event. The passcode is never shipped to the browser.
 
 Then set the server address on the `App` object in the Bootstrap scene (**Server Url Override**),
 or change `GameConfig.DefaultServerUrl`. Host a game to get a six-character code, and join that
-code from a second device. A hunt needs two players: the browser client keeps Start disabled until
-then, while the Unity client still offers a solo practice session with no hunters for a one-phone
-field test.
+code from a second device. A normal hunt needs two players, so the browser client keeps Start
+disabled until then. The separate **Playtest here** button creates a real solo server game at the
+current location with no hunters, which is the supported one-phone test. The Unity client has a
+practice path too, but it has not been compiled or device-tested.
 
 The phone cannot reach `localhost`, and iOS blocks plain HTTP unless **Allow downloads over HTTP**
 is enabled for a debug build, so the realistic first online test is the deployed HTTPS server or
@@ -131,6 +135,7 @@ a local server reached over the LAN. `docs/SERVER.md` covers both, including dep
 
 - `docs/ARCHITECTURE.md` — how the app and server are structured and why hidden runner positions never leave the server.
 - `docs/SERVER.md` — API reference, configuration, deployment and load-test numbers.
+- `docs/IPHONE-PLAYTEST.md` — the zero-install Safari route, iPhone location settings and native-build options.
 - `docs/IOS-RELEASE.md` — the exact Apple account, signing and install steps, and what they cost.
 - `docs/ANDROID-RELEASE.md` — the APK build routes, install steps and cleartext-HTTP note.
 - `docs/ROADMAP.md` — checkpoints from the project brief, in order.

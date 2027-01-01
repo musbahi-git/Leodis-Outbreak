@@ -7,9 +7,11 @@ and signing work.
 
 If the goal is simply to play on the iPhone today, none of this is needed: the game server serves
 a browser client at `/play`, which runs on the phone with no Apple account, no Xcode and no
-signing. The routes below are for the native Unity app.
+signing. The zero-install Safari route, iPhone location settings and troubleshooting are in
+[IPHONE-PLAYTEST.md](IPHONE-PLAYTEST.md). The routes below are only for a native Unity install.
 
-There are exactly two routes. Pick one before starting, because they need different things.
+There are exactly two routes to a native install. Pick one before starting, because they need
+different things.
 
 | | Route A — paid programme | Route B — free Apple Account |
 | --- | --- | --- |
@@ -99,7 +101,7 @@ it for a private play test.
 
 ## Route B — free, with a Mac
 
-This is the only no-cost route and it does not need a paid account.
+This is the only no-cost native-install route and it does not need a paid account.
 
 1. On the Mac, install Xcode from the App Store and sign in with your Apple Account in
    **Xcode > Settings > Accounts**.
@@ -118,7 +120,10 @@ This is the only no-cost route and it does not need a paid account.
 Free provisioning is fine for testing the game end to end, including GPS, but it is not a way
 to hand the build to anyone else.
 
-## Testing checklist on the device
+## Testing checklist on the native device
+
+For the verified browser playtest path, use [IPHONE-PLAYTEST.md](IPHONE-PLAYTEST.md). The checklist
+below is for the Unity app once a native build exists.
 
 1. Launch the app. The home screen should show **Ready**, the name field and the session code
    field.
@@ -126,8 +131,11 @@ to hand the build to anyone else.
    panel. Screenshot it.
 3. Allow location when prompted. If you deny it, the game must stay usable in demo mode and the
    status line should say so rather than hanging.
-4. To test a real game alone, start the hosted session: with fewer than two players the client
-   asks the server for practice mode, so you get a solo session with no hunters.
+4. To test a real game alone in the native client, start the hosted session. The Unity client is
+   written to request practice mode when the lobby has fewer than two players, giving a solo
+   session with no hunters; that Unity path has not been compiled or device-tested. For a
+   verified one-phone test now, use the browser's **Playtest here** button as described in
+   [IPHONE-PLAYTEST.md](IPHONE-PLAYTEST.md).
 5. To test with two phones, join the same code from the second device and start from the host.
    Walk apart and confirm the radar only updates other runners at reveal time.
 

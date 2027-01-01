@@ -112,6 +112,9 @@
   button:disabled { opacity: 0.45; }
 
   .note { margin: 0; font-size: 15px; color: var(--muted); min-height: 22px; }
+  .location-note { padding: 0 2px; }
+  .location-note.ok { color: var(--self); }
+  .location-note.error { color: var(--hunter); }
 
   .label { margin: 4px 0 0; font-size: 12px; letter-spacing: 0.18em; color: var(--muted); }
 
@@ -285,6 +288,9 @@
     <input id="code" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABC123">
     <button id="join">Join a game</button>
     <button id="host" class="ghost">Host a game</button>
+    <button id="playtest" class="ghost">Playtest here</button>
+    <p class="note location-note" id="location-status" aria-live="polite">Location is requested when you tap Join, Host or Playtest.</p>
+    <button id="location-check" class="subtle">Check location</button>
     <button id="admin-open" class="subtle">Admin</button>
     <p class="note" id="home-note">Online play uses your location. Nothing is stored on the server beyond your display name.</p>
   </section>

@@ -68,11 +68,12 @@ needs no build step. `docs/SERVER.md` is the API reference and the deployment gu
   nothing has changed it holds the request for up to 25 s, so the lobby and HUD update the
   moment something happens without polling in a tight loop.
 - `src/index.js` — wiring, tick loop, persistence loop, graceful shutdown.
-- `public/` — the browser play client: `index.html`, `app.js`, a dependency-free `core.js` of
-  pure helpers, the Leeds map data (`leeds.js`, `leeds-route.js`, `leeds-map.js`) and vendored
-  MapLibre GL JS. Served from the same origin as the API by an explicit allow-list, so there is
-  no CORS layer and no separate front-end deployment.
-- `test/` — 73 tests covering geometry, the session engine, the HTTP API and the browser client.
+- `public/` — the browser play client: `index.html`, `app.js`, `location.js`, a dependency-free
+  `core.js` of pure helpers, the Leeds map data (`leeds.js`, `leeds-route.js`, `leeds-map.js`) and
+  vendored MapLibre GL JS. Served from the same origin as the API by an explicit allow-list, so
+  there is no CORS layer and no separate front-end deployment.
+- `test/` — 84 tests covering geometry, the session engine, the HTTP API, browser location
+  recovery and the browser client.
 - `tools/loadtest.js` — simulated players for load checks.
 
 Sessions live in one process. There is no shared store, so the service must run as a single
@@ -86,8 +87,10 @@ draw what comes back. That is deliberate: the browser client is not a prototype 
 rules, it is a second user of the production API, so testing it exercises the server the Unity
 client will talk to. It uses only the browser's real geolocation API: a refused permission blocks
 play rather than sending a substitute position, because a location game where a player can appear
-elsewhere is not the game. `test/webclient.test.js` pins the parts of the contract the page depends on,
-including the request sequence it performs.
+elsewhere is not the game. The explicit **Playtest here** button creates a one-player practice
+session on the real server at the current position, so a single phone can exercise the full loop
+without pretending that a second player exists. `test/webclient.test.js` pins the parts of the
+contract the page depends on, including the request sequence it performs.
 
 The browser client keeps its own event log because `POST /v1/sync` returns only events newer
 than the caller's `lastSeq`; a snapshot's `events` array is a delta, not the whole history. Unity
@@ -145,6 +148,14 @@ lives in the browser client because it can be tested and shipped without an App 
 fixes with no timestamp, zero coordinates or worse than 75 m accuracy, and exposes a small state
 machine (`Idle`, `Starting`, `Running`, `Denied`, `Disabled`). The demo never asks for location;
 only the online path does. Denying permission leaves the app usable offline.
+
+The browser client has its own controller in `public/location.js`. It calls
+`getCurrentPosition` directly from the first user action before opening `watchPosition`, so iOS
+sees the permission request in a user-gesture context. It enforces a 35 s first-fix limit,
+rebuilds a watch that goes quiet for 30 s, rejects stale fixes, and refreshes on
+`visibilitychange`, `pageshow` and `focus`. Permission denial, an unavailable signal, a timeout,
+an insecure HTTP page and an unsupported browser each produce a specific message. The client does
+not enter a game without a real fix and has no synthetic fallback.
 
 ## Scene
 
