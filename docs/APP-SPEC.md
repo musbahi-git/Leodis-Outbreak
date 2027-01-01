@@ -159,12 +159,12 @@ Status: 1 is **Designed**, 2 and 3 are **Later**.
 
 | Setting | Default | Why | Status |
 |--|--|--|--|
-| Display name | empty | Persisted identity. | Designed |
-| Haptics | on | Confirmation without looking at the screen. | Designed |
-| Reduce motion | off | Fewer transitions for comfort and battery. | Designed |
-| High contrast | off | Outdoor readability. | Designed |
-| Server URL | build default | Field-testing against a local server without a rebuild. | Designed |
-| Reset profile | — | Clears stored name and code, with confirmation. | Designed |
+| Display name | empty | Persisted identity. | Built |
+| Haptics | on | Confirmation without looking at the screen. | Built |
+| Reduce motion | off | Fewer transitions for comfort and battery. | Built |
+| High contrast | off | Outdoor readability. | Built |
+| Server URL | build default | Field-testing against a local server without a rebuild. | Built |
+| Reset profile | — | Clears stored name and code, with confirmation. | Built |
 
 ## 10. Errors, permissions and lifecycle
 
@@ -177,11 +177,19 @@ Status: 1 is **Designed**, 2 and 3 are **Later**.
 | Glitch jump | A reading that would need impossible travel is dropped; three in a row resync. | Built |
 | Fix goes stale | Past 20 s the position is no longer presented as current. | Built |
 | Approximate location only | Explain that Precise Location must be on for Leodis. | Built |
-| Request timeout | Bounded retries with increasing delay, then a clear failure state. | Designed |
+| Request timeout | Bounded retries with increasing delay, then a clear failure state. | Built |
 | Session expired (401) | Stop polling, explain, return Home. | Built |
 | App backgrounded | Pause polling, resume on foreground, resync immediately, never double-count events. | Designed |
 | Network lost mid-game | `RECONNECTING` and then `OFFLINE` beside the clock, recovery on the next successful sync, no data invented. | Built |
-| Server asleep (free tier) | First request may take ~30 s; show waking-up copy rather than a timeout. | Designed |
+| Server asleep (free tier) | First request may take ~30 s; show waking-up copy rather than a timeout. | Built |
+
+Every request has a 60-second ceiling. A sync is retried at most three times, waiting
+1 s and then 2 s, and only for no response, 408, 502, 503 or 504; after that the HUD
+says the server did not answer rather than leaving the player guessing. Join, host,
+start, end and rematch are deliberately single-attempt: repeating a join would put the
+same player in the lobby twice, which is worse than a clear failure the player can retry
+by hand. A join that takes longer than three seconds shows waking-server copy, because
+the free instance sleeps when idle and a cold start is normal rather than a fault.
 
 ## 11. Polish checklist
 

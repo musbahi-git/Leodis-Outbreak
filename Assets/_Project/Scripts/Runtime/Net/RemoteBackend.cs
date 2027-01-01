@@ -57,6 +57,15 @@ namespace LeodisOutbreak.Net
         /// </summary>
         public ConnectionState Connection => ConnectionStatus.FromFailures(HasJoined, _consecutiveFailures);
 
+        /// <summary>
+        /// True while a request has been in flight long enough that the free server is probably
+        /// waking from sleep. The join and host screens use it to explain the wait instead of
+        /// letting the player think the app has frozen.
+        /// </summary>
+        public bool IsServerWaking =>
+            _requestInFlight &&
+            RequestRetryPolicy.IsServerWaking(Time.realtimeSinceStartup - _requestStartedAt);
+
         /// <summary>Reveal interval advertised by the server, used to age the radar rings.</summary>
         public float RevealIntervalSeconds { get; private set; } = 120f;
 
@@ -77,6 +86,8 @@ namespace LeodisOutbreak.Net
         private Coroutine _pollRoutine;
         private bool _rematchInFlight;
         private int _consecutiveFailures;
+        private bool _requestInFlight;
+        private float _requestStartedAt;
         private readonly IRangingProvider _ranging = new NativeRangingProvider();
         private string _pendingReciprocalPeerId = string.Empty;
 
@@ -100,7 +111,7 @@ namespace LeodisOutbreak.Net
             string body = "{\"name\":" + Json.Str(displayName) + "}";
             int status = -1;
             string response = string.Empty;
-            yield return Post("/v1/sessions/" + code + "/join", body, null, (code2, text) =>
+            yield return Post("/v1/sessions/" + code + "/join", body, null, (code2, text, attempts) =>
             {
                 status = code2;
                 response = text;
@@ -140,7 +151,7 @@ namespace LeodisOutbreak.Net
 
             int status = -1;
             string response = string.Empty;
-            yield return Post("/v1/sessions", "{}", null, (code, text) =>
+            yield return Post("/v1/sessions", "{}", null, (code, text, attempts) =>
             {
                 status = code;
                 response = text;
@@ -166,7 +177,7 @@ namespace LeodisOutbreak.Net
             string body = "{\"name\":" + Json.Str(displayName) + "}";
             int joinStatus = -1;
             string joinResponse = string.Empty;
-            yield return Post("/v1/sessions/" + _code + "/join", body, null, (code, text) =>
+            yield return Post("/v1/sessions/" + _code + "/join", body, null, (code, text, attempts) =>
             {
                 joinStatus = code;
                 joinResponse = text;
@@ -214,7 +225,7 @@ namespace LeodisOutbreak.Net
             string body = "{\"practice\":" + Json.Bool(practice) + "}";
             int status = -1;
             string response = string.Empty;
-            yield return Post("/v1/sessions/" + _code + "/start", body, _organiserToken, (code, text) =>
+            yield return Post("/v1/sessions/" + _code + "/start", body, _organiserToken, (code, text, attempts) =>
             {
                 status = code;
                 response = text;
@@ -258,7 +269,7 @@ namespace LeodisOutbreak.Net
         {
             int status = -1;
             string response = string.Empty;
-            yield return Post("/v1/sessions/" + _code + "/end", "{}", _organiserToken, (code, text) =>
+            yield return Post("/v1/sessions/" + _code + "/end", "{}", _organiserToken, (code, text, attempts) =>
             {
                 status = code;
                 response = text;
@@ -298,7 +309,7 @@ namespace LeodisOutbreak.Net
             _rematchInFlight = true;
             int status = -1;
             string response = string.Empty;
-            yield return Post("/v1/sessions/" + _code + "/rematch", "{}", _playerToken, (code, text) =>
+            yield return Post("/v1/sessions/" + _code + "/rematch", "{}", _playerToken, (code, text, attempts) =>
             {
                 status = code;
                 response = text;
@@ -454,17 +465,21 @@ namespace LeodisOutbreak.Net
             body.Append('}');
 
             int status = -1;
+            int syncAttempts = 0;
             string response = string.Empty;
-            yield return Post("/v1/sync", body.ToString(), _playerToken, (code, text) =>
+            yield return Post("/v1/sync", body.ToString(), _playerToken, (code, text, attempts) =>
             {
                 status = code;
                 response = text;
-            });
+                syncAttempts = attempts;
+            }, true);
 
             if (status != 200)
             {
                 _consecutiveFailures++;
-                StatusMessage = DescribeFailure(status, response, "Connection problem");
+                StatusMessage = syncAttempts > 1 && RequestRetryPolicy.IsTransient(status)
+                    ? RequestRetryPolicy.ExhaustedMessage(syncAttempts)
+                    : DescribeFailure(status, response, "Connection problem");
                 RaiseViewChanged();
 
                 // An invalid token will never fix itself; stop instead of hammering the server.
@@ -657,31 +672,56 @@ namespace LeodisOutbreak.Net
 
         // ------------------------------------------------------------------ transport
 
-        private IEnumerator Post(string path, string json, string token, Action<int, string> complete)
+        private IEnumerator Post(
+            string path,
+            string json,
+            string token,
+            Action<int, string, int> complete,
+            bool idempotent = false)
         {
             string url = _baseUrl + path;
-            var request = new UnityWebRequest(url, UnityWebRequest.kHttpVerbPOST);
-            request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(json));
-            request.downloadHandler = new DownloadHandlerBuffer();
-            request.SetRequestHeader("Content-Type", "application/json");
-            if (!string.IsNullOrEmpty(token))
+            int attempt = 1;
+            int status = -1;
+            string body = string.Empty;
+
+            _requestStartedAt = Time.realtimeSinceStartup;
+            _requestInFlight = true;
+
+            while (true)
             {
-                request.SetRequestHeader("Authorization", "Bearer " + token);
+                var request = new UnityWebRequest(url, UnityWebRequest.kHttpVerbPOST);
+                request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(json));
+                request.downloadHandler = new DownloadHandlerBuffer();
+                request.SetRequestHeader("Content-Type", "application/json");
+                if (!string.IsNullOrEmpty(token))
+                {
+                    request.SetRequestHeader("Authorization", "Bearer " + token);
+                }
+
+                request.timeout = RequestRetryPolicy.RequestTimeoutSeconds;
+                yield return request.SendWebRequest();
+
+                status = (int)request.responseCode;
+                body = request.downloadHandler != null ? request.downloadHandler.text : string.Empty;
+                if (request.result == UnityWebRequest.Result.ConnectionError)
+                {
+                    status = 0;
+                    body = string.IsNullOrEmpty(body) ? request.error : body;
+                }
+
+                request.Dispose();
+
+                if (!RequestRetryPolicy.ShouldRetry(status, attempt, idempotent))
+                {
+                    break;
+                }
+
+                yield return new WaitForSeconds(RequestRetryPolicy.DelaySeconds(attempt));
+                attempt++;
             }
 
-            request.timeout = 30;
-            yield return request.SendWebRequest();
-
-            int status = (int)request.responseCode;
-            string body = request.downloadHandler != null ? request.downloadHandler.text : string.Empty;
-            if (request.result == UnityWebRequest.Result.ConnectionError)
-            {
-                status = 0;
-                body = string.IsNullOrEmpty(body) ? request.error : body;
-            }
-
-            request.Dispose();
-            complete(status, body ?? string.Empty);
+            _requestInFlight = false;
+            complete(status, body ?? string.Empty, attempt);
         }
 
         private static T Parse<T>(string json) where T : class

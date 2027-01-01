@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using LeodisOutbreak.Core;
 using LeodisOutbreak.Location;
+using LeodisOutbreak.Net;
 using LeodisOutbreak.Ranging;
 using UnityEditor;
 using UnityEngine;
@@ -77,6 +78,7 @@ namespace LeodisOutbreak.EditorTools
             CheckLocationPresentation();
             CheckRangingPolicy();
             CheckConnectionStatus();
+            CheckRequestRetryPolicy();
             CheckCaptureDetail();
             CheckCompass();
             CheckLobby();
@@ -476,6 +478,48 @@ namespace LeodisOutbreak.EditorTools
                 ConnectionStatus.ToneClass(ConnectionState.Live),
                 ConnectionStatus.ToneClass(ConnectionState.Offline),
                 "live and offline never share a colour");
+        }
+
+        private static void CheckRequestRetryPolicy()
+        {
+            Equal(3, RequestRetryPolicy.MaxAttempts, "a request is attempted three times at most");
+            Equal(60, RequestRetryPolicy.RequestTimeoutSeconds, "a request is bounded at one minute");
+            Equal(
+                true,
+                RequestRetryPolicy.RequestTimeoutSeconds > 30,
+                "the timeout leaves room for a cold free-tier server to wake");
+
+            Equal(true, RequestRetryPolicy.IsTransient(0), "no response at all is worth retrying");
+            Equal(true, RequestRetryPolicy.IsTransient(408), "a request timeout is worth retrying");
+            Equal(true, RequestRetryPolicy.IsTransient(502), "a bad gateway is worth retrying");
+            Equal(true, RequestRetryPolicy.IsTransient(503), "an unavailable server is worth retrying");
+            Equal(true, RequestRetryPolicy.IsTransient(504), "a gateway timeout is worth retrying");
+            Equal(false, RequestRetryPolicy.IsTransient(400), "a bad request is the client's fault");
+            Equal(false, RequestRetryPolicy.IsTransient(401), "an expired session never fixes itself");
+            Equal(false, RequestRetryPolicy.IsTransient(404), "a missing session is not retried");
+            Equal(false, RequestRetryPolicy.IsTransient(409), "a conflict is not retried");
+            Equal(false, RequestRetryPolicy.IsTransient(500), "a server error is reported, not repeated");
+
+            Equal(true, RequestRetryPolicy.ShouldRetry(0, 1, true), "the first transient failure is retried");
+            Equal(true, RequestRetryPolicy.ShouldRetry(503, 2, true), "the second transient failure is retried");
+            Equal(false, RequestRetryPolicy.ShouldRetry(0, 3, true), "the third failure is final");
+            Equal(false, RequestRetryPolicy.ShouldRetry(0, 1, false), "a join is never blindly repeated");
+            Equal(false, RequestRetryPolicy.ShouldRetry(401, 1, true), "an auth failure is not retried even when idempotent");
+
+            Equal(1f, RequestRetryPolicy.DelaySeconds(1), "the first retry waits one second");
+            Equal(2f, RequestRetryPolicy.DelaySeconds(2), "the second retry waits two seconds");
+            Equal(4f, RequestRetryPolicy.DelaySeconds(3), "the third retry waits four seconds");
+            Equal(
+                true,
+                RequestRetryPolicy.DelaySeconds(2) > RequestRetryPolicy.DelaySeconds(1),
+                "the retry delay increases");
+
+            Contains("3 tries", RequestRetryPolicy.ExhaustedMessage(3), "the failure says how many tries were made");
+            Contains("Check your connection", RequestRetryPolicy.ExhaustedMessage(3), "the failure offers a next step");
+
+            Equal(false, RequestRetryPolicy.IsServerWaking(2.9f), "a normal reply is not called a waking server");
+            Equal(true, RequestRetryPolicy.IsServerWaking(3f), "three seconds of waiting reads as a waking server");
+            Equal(true, RequestRetryPolicy.IsServerWaking(30f), "a cold start is still a waking server");
         }
 
         private static void CheckCaptureDetail()

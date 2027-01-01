@@ -45,6 +45,7 @@ namespace LeodisOutbreak
         private LocalDemoBackend _demoBackend;
         private RemoteBackend _remote;
         private bool _hosting;
+        private string _onlineStatusBase = string.Empty;
         private bool _cueStateInitialised;
         private int _lastRevealsPublished;
         private bool _lastCaptured;
@@ -56,6 +57,10 @@ namespace LeodisOutbreak
 
         /// <summary>How long the reveal stat stays highlighted after a reveal lands.</summary>
         private const float RevealFlashSeconds = 0.9f;
+
+        /// <summary>Shown while a free-tier server takes longer than usual to answer a join.</summary>
+        private const string ServerWakingMessage =
+            "Waking the game server. It sleeps when idle, so this can take up to 30 seconds.";
 
         private UIDocument _document;
         private VisualElement _root;
@@ -215,6 +220,7 @@ namespace LeodisOutbreak
             ApplySafeAreaIfChanged();
             UpdateGpsStatus();
             UpdateLocationGuidance();
+            UpdateServerWakingNotice();
 
             // The capture banner clears itself, so a player who is running does not have to
             // stop and tap it. Tapping Got it is the shortcut, not the only way out.
@@ -1137,9 +1143,31 @@ namespace LeodisOutbreak
 
         private void SetOnlineStatus(string message)
         {
+            _onlineStatusBase = message ?? string.Empty;
             if (_onlineStatus != null)
             {
-                _onlineStatus.text = message ?? string.Empty;
+                _onlineStatus.text = _onlineStatusBase;
+            }
+        }
+
+        /// <summary>
+        /// Explains a slow join instead of leaving the player staring at a spinner. Only the
+        /// join and host request qualify: a slow sync during a hunt has its own connection copy.
+        /// </summary>
+        private void UpdateServerWakingNotice()
+        {
+            if (_onlineStatus == null)
+            {
+                return;
+            }
+
+            bool waking = _onlineRequest != OnlineRequestKind.None &&
+                _remote != null &&
+                _remote.IsServerWaking;
+            string wanted = waking ? ServerWakingMessage : _onlineStatusBase;
+            if (_onlineStatus.text != wanted)
+            {
+                _onlineStatus.text = wanted;
             }
         }
 
