@@ -1,6 +1,8 @@
 using System.IO;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
+using UnityEditor.Callbacks;
+using UnityEditor.iOS.Xcode;
 using UnityEngine;
 
 namespace LeodisOutbreak.EditorTools
@@ -22,6 +24,9 @@ namespace LeodisOutbreak.EditorTools
         public const string LocationUsageDescription =
             "Leodis Outbreak uses your location to place you on the map during a live game.";
 
+        public const string NearbyUsageDescription =
+            "Leodis Outbreak measures the distance to another player's phone when you try to catch them.";
+
         [MenuItem("Leodis/Setup/Apply iOS Player Settings")]
         public static void Apply()
         {
@@ -32,6 +37,50 @@ namespace LeodisOutbreak.EditorTools
 
             AssetDatabase.SaveAssets();
             Debug.Log("Leodis: iOS location usage description applied. Player settings saved.");
+        }
+
+        /// <summary>
+        /// Repairs the generated Xcode project so the phone-to-phone ranging plugin can
+        /// run: the Nearby Interaction usage description is required the moment a
+        /// ranging session starts, and the framework has to be linked.
+        /// <para>
+        /// Doing this here rather than by hand means whoever builds the app does not
+        /// have to know about either. The handler has not run yet — it fires during the
+        /// first iOS build — but it compiles as part of the project.
+        /// </para>
+        /// </summary>
+        [PostProcessBuild(100)]
+        public static void OnPostprocessBuild(BuildTarget target, string buildPath)
+        {
+            if (target != BuildTarget.iOS)
+            {
+                return;
+            }
+
+            string plistPath = Path.Combine(buildPath, "Info.plist");
+            if (File.Exists(plistPath))
+            {
+                var plist = new PlistDocument();
+                plist.ReadFromFile(plistPath);
+                plist.root.SetString("NSNearbyInteractionUsageDescription", NearbyUsageDescription);
+                plist.WriteToFile(plistPath);
+            }
+            else
+            {
+                Debug.LogWarning("Leodis: no Info.plist in the iOS build output, so the ranging usage description was not written.");
+            }
+
+            string projectPath = PBXProject.GetPBXProjectPath(buildPath);
+            var project = new PBXProject();
+            project.ReadFromFile(projectPath);
+            string frameworkTarget = project.GetUnityFrameworkTargetGuid();
+            if (!project.ContainsFramework(frameworkTarget, "NearbyInteraction.framework"))
+            {
+                project.AddFrameworkToProject(frameworkTarget, "NearbyInteraction.framework", false);
+            }
+
+            project.WriteToFile(projectPath);
+            Debug.Log("Leodis: iOS project prepared for ranging (usage description + NearbyInteraction.framework).");
         }
 
         /// <summary>

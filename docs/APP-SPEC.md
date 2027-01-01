@@ -378,7 +378,9 @@ plugin:
 - The session works in the foreground only. A backgrounded session suspends, and
   running one in the background needs the `com.apple.developer.nearby-interaction`
   entitlement; foreground use needs no entitlement at all, only the
-  `NSNearbyInteractionUsageDescription` string, which this project already sets.
+  `NSNearbyInteractionUsageDescription` string. The iOS build step writes it into
+  the generated Info.plist and links `NearbyInteraction.framework`, so whoever
+  builds on a Mac needs no hand-editing of the Xcode project.
 - Apple's guidance puts the best results within about 9 m, with both phones
   portrait, facing each other, back camera uppermost. That suits a capture, which
   happens at conversational distance, and not a city-wide fix.
@@ -401,8 +403,10 @@ forwards to the iOS plugin and compiles as part of the Unity project; and
 
 The plugin has **never been compiled**, because this machine has no Xcode. It is
 written against Apple's documented API and reviewed, but the first macOS build is
-what will actually test it — expect to fix something there. Until a device build
-runs and two phones measure each other, no claim is made that any of this ranges
+what will actually test it — expect to fix something there. The build step that
+writes the usage description and links the framework is the same: it compiles, but
+it has never run, because running it needs Xcode. Until a device build runs and two
+phones measure each other, no claim is made that any of this ranges
 anything. The Unity side degrades honestly: where the radio is unavailable it
 reports no support, sends no offers and never fabricates a distance.
 
