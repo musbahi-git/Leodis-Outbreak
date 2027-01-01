@@ -40,9 +40,9 @@ leaving it always goes through Results or an explicit confirmation.
 
 | Item | Behaviour | Status |
 |--|--|--|
-| Display name | Required to join or host. Trimmed, 1–24 characters. Persisted so a returning player never retypes it. | Designed |
-| Last session code | Prefilled on Home after a successful join or host, so a rejoin is two taps. | Designed |
-| Profile storage | `PlayerPrefs` behind an interface, so the storage is swappable and testable without Unity's device layer. | Designed |
+| Display name | Required to join or host. Trimmed, 1–24 characters. Persisted so a returning player never retypes it. | Built |
+| Last session code | Prefilled on Home after a successful join or host, so a rejoin is two taps. | Built |
+| Profile storage | `PlayerPrefs` behind an interface, so the storage is swappable and testable without Unity's device layer. | Built |
 | No accounts | There is no login, no email, no password. The name is a label on a session, nothing more. | Built |
 | Multiple players on one phone | Not supported. One install is one player. | Built |
 
@@ -76,14 +76,14 @@ A single scrollable screen, no more than five short blocks:
 4. **Getting caught** — a hunter within the capture radius converts you. You keep playing as a hunter.
 5. **Signal and battery** — the app needs location permission and a clear view of the sky; it will warn rather than guess.
 
-Status: **Designed**. The in-game explanation today is one subtitle line on Home.
+Status: **Built**. Home also carries a How to play button, and the sheet can be dismissed with Back.
 
 ## 4. Lobby
 
 | Feature | Behaviour | Status |
 |--|--|--|
 | Player list | Names with role once assigned; the local player marked. | Designed |
-| Share code | Large, selectable code plus a Copy button. | Designed |
+| Share code | Large code plus a Copy button that puts it on the clipboard. | Built |
 | Organiser controls | Start session, visible only to the organiser. | Built |
 | Non-organiser message | `Waiting for the organiser to start.` | Designed |
 | Left the lobby | Explicit Leave action returning Home without killing the session for others. | Designed |
@@ -94,7 +94,7 @@ Status: **Designed**. The in-game explanation today is one subtitle line on Home
 |--|--|--|
 | Phase label | `HUNT IN PROGRESS` / `SESSION OVER`. | Built |
 | Role line | `You are a Runner` / `You are a Hunter`. | Built |
-| Role brief | One line of what to do right now, changing with role and reveal state. | Designed |
+| Role brief | One line of what to do right now, changing with role and capture state. | Built |
 | Timer | Counts down, turns urgent under 30 s, pulses under 10 s. | Built / Designed |
 | Map | Play area, landmarks, route, other players' last known positions, own position. | Built (radar placeholder) |
 | Stats | Runners free, hunters, seconds to next reveal. | Built |
@@ -102,7 +102,7 @@ Status: **Designed**. The in-game explanation today is one subtitle line on Home
 | Event log | Newest first, latest line emphasised. | Built |
 | Connection state | `Live`, `Reconnecting`, `Offline` indicator that never lies. | Designed |
 | End session | Confirmation dialog, because ending is destructive for everyone. | Designed |
-| Reveal cue | Visual pulse and optional haptic when a reveal lands. | Designed |
+| Reveal cue | Haptic buzz when a reveal lands; visual pulse still to come. | Partly built |
 | Capture cue | Full-width banner `You have been caught` with the new role explained. | Designed |
 
 ## 6. Map
@@ -129,6 +129,7 @@ Status: 1 is **Designed**, 2 and 3 are **Later**.
 |--|--|--|
 | Headline | `Runners survive` / `Hunters win` / `Session ended`. | Built |
 | Summary | Time played, captured count, still free, reveals published. | Built |
+| Roster | Every player with what happened to them, local player pinned first. | Built |
 | Personal line | What happened to you specifically: survived, caught at 04:12, never caught. | Designed |
 | Play again | Same settings, new session, one tap. | Designed |
 | Share result | Plain-text summary suitable for a group chat. | Designed |
