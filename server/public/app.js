@@ -3,8 +3,6 @@
 
 import {
   formatClock,
-  toLocalMetres,
-  toMapPoint,
   roleLabel,
   phaseLabel,
   outcomeLabel,
@@ -16,6 +14,7 @@ import {
   mergeEventLog,
 } from "./core.js";
 import { ADMIN_AREA_PRESETS, findAreaPreset } from "./leeds.js";
+import { createLeedsMap, compassPoint } from "./leeds-map.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -38,8 +37,12 @@ const els = {
   gamePhase: $("game-phase"),
   gameTimer: $("game-timer"),
   gameRole: $("game-role"),
-  mapPlayers: $("map-players"),
-  mapSelf: $("map-self"),
+  map: $("map"),
+  mapLoading: $("map-loading"),
+  compassNeedle: $("compass-needle"),
+  compassBearing: $("compass-bearing"),
+  mapFollow: $("map-follow"),
+  mapRoute: $("map-route"),
   gameCaption: $("game-caption"),
   events: $("events"),
   endButton: $("end"),
@@ -417,7 +420,7 @@ function leaveSession() {
   els.start.classList.add("hidden");
   els.lobbyPlayers.replaceChildren();
   els.events.replaceChildren();
-  els.mapPlayers.replaceChildren();
+  if (state.map) state.map.clear();
   setStatus("Ready");
   showScreen(els.home);
 }
@@ -680,15 +683,16 @@ function render(snapshot) {
     return;
   }
 
-  renderGame(snapshot);
-
-  if (snapshot.phase === "ended") {
-    renderEnd(snapshot);
-    showScreen(els.end);
+  if (snapshot.phase === "running") {
+    showScreen(els.game);
+    renderGame(snapshot);
+    if (state.map) state.map.resize();
     return;
   }
 
-  showScreen(els.game);
+  renderGame(snapshot);
+  renderEnd(snapshot);
+  showScreen(els.end);
 }
 
 function renderLobby(snapshot) {
@@ -745,39 +749,45 @@ function renderGame(snapshot) {
   els.endButton.textContent = state.organiserToken ? "End session" : "Leave game";
 }
 
+function updateCompass(bearing) {
+  if (!els.compassNeedle) return;
+  const normalised = ((Number(bearing) || 0) % 360 + 360) % 360;
+  els.compassNeedle.style.transform = "rotate(" + (-normalised) + "deg)";
+  els.compassBearing.textContent = compassPoint(normalised) + " " + Math.round(normalised) + "\u00B0";
+}
+
+function ensureLeedsMap() {
+  if (state.map) return state.map;
+
+  state.map = createLeedsMap(els.map, {
+    onStatus(status) {
+      if (!els.mapLoading) return;
+      if (status === "ready") {
+        els.mapLoading.classList.add("hidden");
+        return;
+      }
+      if (status === "unavailable") {
+        els.mapLoading.textContent = "This browser cannot show the 3D Leeds map.";
+      } else if (status === "error") {
+        els.mapLoading.textContent = "The Leeds map could not load. Check your connection.";
+      }
+      els.mapLoading.classList.remove("hidden");
+    },
+    onBearing: updateCompass,
+  });
+
+  if (!state.map && els.mapLoading) {
+    els.mapLoading.textContent = "This browser cannot show the 3D Leeds map.";
+  }
+
+  return state.map;
+}
+
 function renderMap(snapshot, you) {
-  const area = snapshot.area || state.area || { centerLat: 53.81083, centerLon: -1.56111, radiusMetres: 280 };
-  const radius = area.radiusMetres || 280;
-
-  els.mapPlayers.replaceChildren();
-
-  for (const player of snapshot.players) {
-    if (!player.hasPosition || !player.position) continue;
-    if (player.you) {
-      const local = toLocalMetres(area.centerLat, area.centerLon, player.position.lat, player.position.lon);
-      const point = toMapPoint(local.x, local.y, radius);
-      els.mapSelf.setAttribute("cx", (point.mx * 100).toFixed(1));
-      els.mapSelf.setAttribute("cy", (point.my * 100).toFixed(1));
-      continue;
-    }
-
-    const local = toLocalMetres(area.centerLat, area.centerLon, player.position.lat, player.position.lon);
-    const point = toMapPoint(local.x, local.y, radius);
-
-    const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    dot.setAttribute("cx", (point.mx * 100).toFixed(1));
-    dot.setAttribute("cy", (point.my * 100).toFixed(1));
-    dot.setAttribute("r", player.role === "hunter" ? "4" : "3.5");
-    dot.setAttribute("class", player.role === "hunter" ? "hunter" : "runner");
-    els.mapPlayers.append(dot);
-  }
-
-  if (you && you.hasPosition && you.position) {
-    const local = toLocalMetres(area.centerLat, area.centerLon, you.position.lat, you.position.lon);
-    const point = toMapPoint(local.x, local.y, radius);
-    els.mapSelf.setAttribute("cx", (point.mx * 100).toFixed(1));
-    els.mapSelf.setAttribute("cy", (point.my * 100).toFixed(1));
-  }
+  if (snapshot.phase !== "running") return;
+  const map = ensureLeedsMap();
+  if (!map) return;
+  map.update(snapshot, you);
 }
 
 function renderEvents() {
@@ -837,6 +847,8 @@ els.adminUnlock.addEventListener("click", () => void onAdminUnlock());
 els.adminCancel.addEventListener("click", onAdminCancel);
 els.adminCreate.addEventListener("click", () => void onAdminCreate());
 populateAdminPresets();
+els.mapFollow.addEventListener("click", () => { if (state.map) state.map.followSelf(); });
+els.mapRoute.addEventListener("click", () => { if (state.map) state.map.overview(); });
 els.adminRefresh.addEventListener("click", () => void refreshAdminSessions());
 els.adminLock.addEventListener("click", onAdminLock);
 els.adminCode.addEventListener("keydown", (event) => {

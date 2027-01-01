@@ -13,7 +13,7 @@ exists.
 
 ```bash
 cd server
-node --test test/        # 60 tests
+node --test test/        # 73 tests
 node src/index.js        # listens on http://localhost:8080
 ```
 
@@ -43,13 +43,18 @@ HTTPS tunnel. A deployed server is HTTPS and needs neither.
 
 | Path | File | Purpose |
 | --- | --- | --- |
-| `/play` | `public/index.html` | Name entry, lobby, game screen with map and event log |
-| `/play/app.js` | `public/app.js` | DOM, geolocation, long-poll loop, rendering |
+| `/play` | `public/index.html` | Name entry, lobby, game screen with map, admin panel and event log |
+| `/play/app.js` | `public/app.js` | DOM, geolocation, long-poll loop, map lifecycle, admin controls |
 | `/play/core.js` | `public/core.js` | Pure helpers (clock, projection, labels, event log) |
+| `/play/leeds.js` | `public/leeds.js` | 17 verified Leeds landmarks, elevations, presets and route order |
+| `/play/leeds-map.js` | `public/leeds-map.js` | MapLibre map, 3D buildings, terrain, route, area, pins and compass |
+| `/play/leeds-route.js` | `public/leeds-route.js` | Real OSRM road geometry through the landmark route |
+| `/play/vendor/maplibre-gl.js` | `public/vendor/maplibre-gl.js` | Vendored MapLibre GL JS 5.24.2 |
+| `/play/vendor/maplibre-gl.css` | `public/vendor/maplibre-gl.css` | MapLibre styles and controls |
 
-Only those three paths are routed, from an explicit allow-list, and they are read from disk per
-request; a request for anything else under `/play` returns the normal JSON 404. Serving the client
-from the same origin as the API means there is no CORS configuration and no second deployment.
+Those paths are routed from an explicit allow-list, and they are read from disk per request; a
+request for anything else under `/play` returns the normal JSON 404. Serving the client from the
+same origin as the API means there is no CORS configuration and no second deployment.
 
 The client speaks exactly the same HTTP contract as the Unity client (`POST /v1/sync` with
 `waitMs`, bearer player token, snapshot rendering), so a browser session exercises the real
@@ -61,6 +66,42 @@ joined, so a browser hunt is always a real two-player game.
 `public/core.js` duplicates the small equirectangular projection in `src/geo.js` because the
 browser cannot import server modules. `test/webclient.test.js` asserts the two produce identical
 results, so the copy cannot drift unnoticed.
+
+#### 3D map data
+
+The map is real geography, not an illustration:
+
+| Layer | Source | Licence / credit |
+| --- | --- | --- |
+| Vector tiles, roads, labels, building footprints and heights | [OpenFreeMap](https://openfreemap.org/) dark style, built from OpenStreetMap | OpenStreetMap ODbL, © OpenStreetMap contributors |
+| Terrain and hillshade | [Copernicus DEM terrarium tiles](https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png) via AWS Open Data | Copernicus DEM, accessed through Open-Meteo |
+| Landmark coordinates and elevations | OpenStreetMap/Nominatim and [Open-Meteo elevation](https://open-meteo.com/en/docs/elevation-api) | OpenStreetMap ODbL; Copernicus DEM |
+| Route | [OSRM](https://router.project-osrm.org/) driving route over OpenStreetMap roads | OpenStreetMap ODbL |
+| Map renderer | MapLibre GL JS 5.24.2, vendored in `public/vendor/` | BSD-3-Clause, licence file included |
+
+Building extrusions use the tile's `render_height` and `render_min_height`, with an 8 m fallback
+where a height is missing. This is real building massing, not a photorealistic or hand-modelled
+mesh. A photorealistic Leeds mesh would need a commercial 3D-tiles service and a billed API key;
+that is deliberately not a runtime dependency here.
+
+### Admin panel
+
+The `/play` home screen has an **Admin** button. The passcode is checked on the server and is
+never included in the HTML or JavaScript sent to the browser. A successful login returns a
+short-lived bearer token (2 hours); only its hash is held in memory. Five failed attempts from
+one address in a minute are throttled.
+
+| Route | Auth | Purpose |
+| --- | --- | --- |
+| `POST /v1/admin/login` | Passcode body `{ "code": "…" }` | Returns `adminToken` and `expiresInSeconds` |
+| `GET /v1/admin/sessions` | Admin bearer token | Lists open games, including their join codes |
+| `POST /v1/admin/sessions` | Admin bearer token | Creates a game; accepts the same `config` object as `POST /v1/sessions` |
+| `POST /v1/admin/sessions/:code/start` | Admin bearer token | Starts a game; may include `config` overrides |
+| `POST /v1/admin/sessions/:code/end` | Admin bearer token | Ends a game for everyone |
+
+The panel exposes Leeds area presets (Woodhouse Moor, University of Leeds, Leeds city centre and
+the full route), duration, reveal interval, area radius, capture radius, hunter count and a custom
+centre. The server clamps every value, so the panel cannot create an unplayable configuration.
 
 ## Configuration
 
@@ -74,6 +115,7 @@ All optional, read from the environment at start-up.
 | `TICK_INTERVAL_MS` | `500` | How often session timers, reveals and disconnects are evaluated. |
 | `PERSIST_INTERVAL_MS` | `5000` | How often state is flushed to disk. |
 | `SESSION_RETENTION_MINUTES` | `120` | How long an ended session stays in memory before it is swept. |
+| `ADMIN_CODE` | `LETSGO` | Passcode for the admin panel. Change this for any real event; the default is a development convenience, not a secret. |
 
 Game rules (area, radius, duration, capture radius, reveal interval) are per-session and are
 clamped server-side. The defaults are Woodhouse Moor: centre `53.81083, -1.56111`, radius
@@ -244,15 +286,18 @@ This is enforced in `snapshotFor` on the server, not in the client:
 
 ## Deploying
 
-The repo contains a `render.yaml` blueprint and a `server/Dockerfile`, so a Render account can
-deploy it with no manual configuration:
+The server is live at <https://leodis-outbreak.onrender.com> on Render's free plan. The
+`render.yaml` blueprint and `server/Dockerfile` can reproduce the deployment:
 
 1. Push this repo to GitHub (already done).
 2. In Render: **New > Blueprint**, pick the repo, apply. It reads `render.yaml`, builds
    `server/Dockerfile` and health-checks `/healthz`.
-3. When the service is live, copy its URL (for example
-   `https://leodis-outbreak.onrender.com`) into `GameConfig.DefaultServerUrl` in
+3. The live URL is already set in `GameConfig.DefaultServerUrl` in
    `Assets/_Project/Scripts/Runtime/Net/GameConfig.cs`, so every build points at it.
+
+The free plan provides 512 MB RAM and 750 instance-hours per month, but the service sleeps after
+15 idle minutes. Open `/play` or `/healthz` before a play test to wake it. For a real event,
+either pay for an always-on instance or accept a cold-start delay on the first request.
 
 Any other container host works the same way:
 
@@ -279,14 +324,15 @@ cd server
 node --test test/
 ```
 
-60 tests, no dependencies to install first:
+73 tests, no dependencies to install first:
 
 | File | Covers |
 | --- | --- |
 | `test/geo.test.js` | Distance, projection and coordinate rounding |
 | `test/session.test.js` | Roles, timers, reveals, captures, boundaries, persistence, the null-free snapshot |
 | `test/api.test.js` | Every route, bearer auth, error envelopes, the status page not leaking codes |
-| `test/webclient.test.js` | Client helpers, projection parity with `src/geo.js`, static file serving, and the exact request sequence the browser makes |
+| `test/admin.test.js` | Passcode checking, token expiry, request throttling, admin game creation and settings |
+| `test/webclient.test.js` | Client helpers, projection parity with `src/geo.js`, static file serving, real map data and the exact request sequence the browser makes |
 
 `.github/workflows/server-tests.yml` runs the suite on Node 20 and 22 for every push and pull
 request that touches `server/`, then boots the real server, waits for `/healthz` and fetches

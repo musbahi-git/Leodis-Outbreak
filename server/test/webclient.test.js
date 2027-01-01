@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { ADMIN_AREA_PRESETS, LEEDS_PLACES, LEEDS_ROUTE_IDS, findPlace } from "../public/leeds.js";
+import { circlePolygon, compassPoint } from "../public/leeds-map.js";
+import { LEEDS_ROUTE_DISTANCE_METRES, LEEDS_ROUTE_LINE } from "../public/leeds-route.js";
 import { after, before, test } from "node:test";
 import { toLocalMetres as serverToLocalMetres } from "../src/geo.js";
 import { createHandler } from "../src/http.js";
@@ -237,6 +239,10 @@ test("the browser client is served at /play", async () => {
   assert.match(response.headers.get("content-type"), /text\/html/);
   assert.match(response.text, /Leodis: Outbreak/);
   assert.match(response.text, /\/play\/app\.js/);
+  assert.match(response.text, /class="map-attrib"/, "the map must carry visible data credits");
+  assert.match(response.text, /https:\/\/www\.openstreetmap\.org\/copyright/);
+  assert.match(response.text, /https:\/\/openfreemap\.org\//);
+  assert.match(response.text, /https:\/\/open-meteo\.com\/en\/docs\/elevation-api/);
 });
 
 test("the client scripts are served as javascript", async () => {
@@ -254,6 +260,29 @@ test("the client scripts are served as javascript", async () => {
   assert.equal(leeds.status, 200);
   assert.match(leeds.headers.get("content-type"), /javascript/);
   assert.match(leeds.text, /University of Leeds/);
+
+  const map = await api("/play/leeds-map.js");
+  assert.equal(map.status, 200);
+  assert.match(map.headers.get("content-type"), /javascript/);
+  assert.match(map.text, /leeds-buildings-3d/, "the map must extrude real building footprints");
+  assert.match(map.text, /fill-extrusion/, "buildings must be rendered as 3D volumes");
+  assert.match(map.text, /map\.setTerrain/, "the map must use real elevation");
+  assert.match(map.text, /elevation-tiles-prod/, "the map must use the Copernicus terrain tiles");
+  assert.match(map.text, /attributionControl: false/, "the custom credits replace the default control");
+
+  const route = await api("/play/leeds-route.js");
+  assert.equal(route.status, 200);
+  assert.match(route.headers.get("content-type"), /javascript/);
+  assert.match(route.text, /LEEDS_ROUTE_LINE/);
+
+  const vendor = await api("/play/vendor/maplibre-gl.js");
+  assert.equal(vendor.status, 200);
+  assert.match(vendor.headers.get("content-type"), /javascript/);
+  assert.match(vendor.text.slice(0, 200), /MapLibre/);
+
+  const css = await api("/play/vendor/maplibre-gl.css");
+  assert.equal(css.status, 200);
+  assert.match(css.headers.get("content-type"), /text\/css/);
 });
 
 test("the Leeds map data is real, bounded and routable", () => {
@@ -370,4 +399,30 @@ test("a second browser sees the first player in the lobby", async () => {
   const names = synced.json.snapshot.players.map((player) => player.name).sort();
   assert.deepEqual(names, ["One", "Two"]);
   assert.equal(synced.json.snapshot.phase, "lobby");
+});
+
+test("the map draws a real circle and a real compass", () => {
+  const centre = { lat: 53.81083, lon: -1.56111 };
+  const ring = circlePolygon(centre.lat, centre.lon, 280, 64);
+  assert.equal(ring.length, 65);
+  assert.deepEqual(ring[0], ring[ring.length - 1]);
+  for (const point of ring) {
+    const local = toLocalMetres(centre.lat, centre.lon, point[1], point[0]);
+    const distance = Math.hypot(local.x, local.y);
+    assert.ok(Math.abs(distance - 280) < 2, `ring point is ${distance} m from the centre`);
+  }
+  assert.equal(compassPoint(0), "N");
+  assert.equal(compassPoint(90), "E");
+  assert.equal(compassPoint(180), "S");
+  assert.equal(compassPoint(270), "W");
+  assert.equal(compassPoint(-45), "NW");
+});
+
+test("the Leeds route is real road geometry inside the city", () => {
+  assert.equal(LEEDS_ROUTE_DISTANCE_METRES, 20664);
+  assert.ok(LEEDS_ROUTE_LINE.length > 1000, "the route follows roads, not straight lines");
+  for (const [lon, lat] of LEEDS_ROUTE_LINE) {
+    assert.ok(lat > 53.788 && lat < 53.814, `route latitude ${lat} is in Leeds`);
+    assert.ok(lon > -1.578 && lon < -1.532, `route longitude ${lon} is in Leeds`);
+  }
 });

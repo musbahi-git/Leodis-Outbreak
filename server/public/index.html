@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Leodis: Outbreak</title>
+<link rel="stylesheet" href="/play/vendor/maplibre-gl.css">
 <style>
   :root {
     color-scheme: dark;
@@ -141,20 +142,103 @@
   #game-timer.urgent { color: var(--hunter); }
   #game-role { margin: 0; color: var(--muted); }
 
+  #map-shell { position: relative; margin: 4px -2px 0; }
   #map {
     width: 100%;
-    aspect-ratio: 1;
-    background: var(--raised);
+    height: 340px;
+    background: #070c14;
     border: 1px solid var(--line);
     border-radius: 20px;
+    overflow: hidden;
   }
 
-  #map .area { fill: rgba(132, 219, 255, 0.06); stroke: rgba(132, 219, 255, 0.35); stroke-width: 1; }
-  #map .ring { fill: none; stroke: rgba(253, 199, 64, 0.5); stroke-width: 1.5; }
-  #map .runner { fill: var(--runner); }
-  #map .hunter { fill: var(--hunter); }
-  #map .self { fill: var(--self); }
-  #map .label-text { fill: var(--muted); font-size: 7px; text-anchor: middle; }
+  .map-loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    text-align: center;
+    font-size: 14px;
+    color: var(--muted);
+    background: rgba(7, 12, 20, 0.86);
+    border-radius: 20px;
+    pointer-events: none;
+  }
+
+  .compass {
+    position: absolute;
+    top: -22px;
+    right: -14px;
+    width: 98px;
+    height: 98px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, rgba(30, 46, 68, 0.98), rgba(6, 11, 19, 0.98));
+    border: 2px solid rgba(90, 209, 255, 0.55);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 0 18px rgba(90, 209, 255, 0.12);
+    z-index: 5;
+    pointer-events: none;
+  }
+
+  .compass-letter { position: absolute; font-size: 9px; font-weight: 700; color: var(--muted); letter-spacing: 0.08em; }
+  .compass-letter.n { top: 8px; left: 50%; transform: translateX(-50%); color: var(--self); }
+  .compass-letter.e { right: 8px; top: 50%; transform: translateY(-50%); }
+  .compass-letter.s { bottom: 8px; left: 50%; transform: translateX(-50%); }
+  .compass-letter.w { left: 8px; top: 50%; transform: translateY(-50%); }
+
+  #compass-needle {
+    position: absolute;
+    inset: 18px;
+    width: 62px;
+    height: 62px;
+    transform-origin: 50% 50%;
+    transition: transform 120ms linear;
+  }
+
+  .compass-bearing {
+    position: absolute;
+    left: 50%;
+    bottom: 19px;
+    transform: translateX(-50%);
+    font-size: 8px;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .map-attrib {
+    margin: 5px 2px 0;
+    color: #8fa0b8;
+    font-size: 9px;
+    line-height: 1.35;
+    text-align: right;
+  }
+  .map-attrib a { color: #b8c6da; text-decoration: none; }
+  .map-attrib a:hover { text-decoration: underline; }
+
+  .map-actions { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 6px; z-index: 4; }
+  .map-button {
+    width: auto;
+    padding: 7px 13px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 999px;
+    background: rgba(6, 11, 19, 0.9);
+    border: 1px solid var(--line);
+    color: var(--text);
+  }
+
+  .map-pin {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    border: 2px solid #050a12;
+    box-shadow: 0 0 0 2px rgba(5, 10, 18, 0.55), 0 2px 8px rgba(0, 0, 0, 0.6);
+  }
+  .map-pin.runner { background: var(--runner); }
+  .map-pin.hunter { background: var(--hunter); border-radius: 3px; transform: rotate(45deg); }
+  .map-pin.self { width: 19px; height: 19px; background: var(--self); box-shadow: 0 0 0 7px rgba(90, 209, 255, 0.2), 0 2px 10px rgba(0, 0, 0, 0.65); }
 
   .events { gap: 4px; font-size: 14px; color: var(--muted); }
   .events li:first-child { color: var(--text); }
@@ -221,11 +305,27 @@
       <span id="game-timer">0:00</span>
     </div>
     <p id="game-role">You are a runner</p>
-    <svg id="map" viewBox="-100 -100 200 200" role="img" aria-label="Play area map">
-      <circle class="area" cx="0" cy="0" r="100"></circle>
-      <g id="map-players"></g>
-      <circle class="self" id="map-self" cx="0" cy="0" r="4"></circle>
-    </svg>
+    <div id="map-shell">
+      <div id="map" role="img" aria-label="3D map of Leeds with the hunt route and play area"></div>
+      <p class="map-loading" id="map-loading">Loading the Leeds 3D map...</p>
+      <div class="compass" aria-hidden="true">
+        <span class="compass-letter n">N</span>
+        <span class="compass-letter e">E</span>
+        <span class="compass-letter s">S</span>
+        <span class="compass-letter w">W</span>
+        <svg id="compass-needle" viewBox="-50 -50 100 100">
+          <polygon points="0,-40 11,0 0,40 -11,0" fill="#ff5b6e"></polygon>
+          <polygon points="0,40 11,0 0,10 -11,0" fill="#dfe7f5"></polygon>
+          <circle cx="0" cy="0" r="4" fill="#071019"></circle>
+        </svg>
+        <span class="compass-bearing" id="compass-bearing">N 0°</span>
+      </div>
+      <div class="map-actions">
+        <button id="map-follow" class="map-button" type="button">Follow me</button>
+        <button id="map-route" class="map-button" type="button">Whole route</button>
+      </div>
+    </div>
+    <p class="map-attrib">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> · <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · <a href="https://open-meteo.com/en/docs/elevation-api" target="_blank" rel="noreferrer">Copernicus DEM</a></p>
     <p class="note" id="game-caption">Waiting for a position.</p>
     <ul class="events" id="events"></ul>
     <button id="end" class="ghost">End session</button>
@@ -282,6 +382,7 @@
     <button id="admin-lock" class="ghost">Lock admin</button>
   </section>
 </main>
+<script src="/play/vendor/maplibre-gl.js"></script>
 <script type="module" src="/play/app.js"></script>
 </body>
 </html>

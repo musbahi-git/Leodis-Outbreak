@@ -26,6 +26,11 @@ const STATIC_FILES = new Map([
   ["/play/app.js", ["public/app.js", "text/javascript; charset=utf-8"]],
   ["/play/core.js", ["public/core.js", "text/javascript; charset=utf-8"]],
   ["/play/leeds.js", ["public/leeds.js", "text/javascript; charset=utf-8"]],
+  ["/play/leeds-route.js", ["public/leeds-route.js", "text/javascript; charset=utf-8"]],
+  ["/play/leeds-map.js", ["public/leeds-map.js", "text/javascript; charset=utf-8"]],
+  ["/play/vendor/maplibre-gl.js", ["public/vendor/maplibre-gl.js", "text/javascript; charset=utf-8"]],
+  ["/play/vendor/maplibre-gl.css", ["public/vendor/maplibre-gl.css", "text/css; charset=utf-8"]],
+  ["/play/vendor/maplibre-gl.LICENSE.txt", ["public/vendor/maplibre-gl.LICENSE.txt", "text/plain; charset=utf-8"]],
 ]);
 
 async function sendFile(res, relativePath, contentType) {

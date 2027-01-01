@@ -55,8 +55,9 @@ Build minutes are metered, so check the current allowance before enabling schedu
 
 ## Pointing the app at a server
 
-The app reads `GameConfig.DefaultServerUrl`, currently the placeholder
-`https://leodis-outbreak.onrender.com`. Until a server is deployed that address will not answer.
+The app reads `GameConfig.DefaultServerUrl`, currently
+`https://leodis-outbreak.onrender.com`. The server is deployed there on Render's free tier, so
+the address answers after a cold start; open it in a browser before testing to wake it.
 Two ways to change it without editing code:
 
 - Set **Server Url Override** on the `App` object in the Bootstrap scene.

@@ -68,10 +68,11 @@ needs no build step. `docs/SERVER.md` is the API reference and the deployment gu
   nothing has changed it holds the request for up to 25 s, so the lobby and HUD update the
   moment something happens without polling in a tight loop.
 - `src/index.js` — wiring, tick loop, persistence loop, graceful shutdown.
-- `public/` — the browser play client: `index.html`, `app.js` and a dependency-free `core.js` of
-  pure helpers. Served from the same origin as the API by an explicit three-path allow-list, so
-  there is no CORS layer and no separate front-end deployment.
-- `test/` — 60 tests covering geometry, the session engine, the HTTP API and the browser client.
+- `public/` — the browser play client: `index.html`, `app.js`, a dependency-free `core.js` of
+  pure helpers, the Leeds map data (`leeds.js`, `leeds-route.js`, `leeds-map.js`) and vendored
+  MapLibre GL JS. Served from the same origin as the API by an explicit allow-list, so there is
+  no CORS layer and no separate front-end deployment.
+- `test/` — 73 tests covering geometry, the session engine, the HTTP API and the browser client.
 - `tools/loadtest.js` — simulated players for load checks.
 
 Sessions live in one process. There is no shared store, so the service must run as a single
@@ -92,6 +93,38 @@ The browser client keeps its own event log because `POST /v1/sync` returns only 
 than the caller's `lastSeq`; a snapshot's `events` array is a delta, not the whole history. Unity
 does the same. A client that replaced its log with each delta would blank the log on the next
 quiet poll.
+
+## Browser 3D map
+
+The browser game screen renders Leeds with MapLibre GL JS. It is a real geographic scene, not a
+schematic: the camera starts over the whole route and can follow the player or return to the
+route overview. Every object is positioned by longitude and latitude.
+
+- **Buildings** are OpenStreetMap footprints extruded to their recorded heights, supplied by the
+  OpenFreeMap vector tiles. The map adds its own `leeds-buildings-3d` layer from the tile
+  `building` source layer, using `render_height`/`render_min_height` where present. This gives
+  real building massing for the university, city centre and route corridor, though it is not a
+  photorealistic mesh.
+- **Terrain** comes from the public Copernicus DEM terrarium tiles. MapLibre uses them as a
+  raster DEM for displacement and adds a hillshade layer, so the map follows real elevation
+  rather than a flat plane.
+- **Landmarks** are 17 verified Leeds places with coordinates and elevations in `leeds.js`,
+  rendered as coloured points and labels.
+- **The route** is a real OSRM driving route through the landmark sequence in `leeds-route.js`:
+  1,456 points and 20,664 m of road geometry, not straight lines between pins.
+- **The play area** is a geodesic circle around the session centre, drawn as a polygon in real
+  coordinates so it stays correct on the map.
+- **The compass** is an HTML overlay above the map's top-right corner. It rotates from MapLibre's
+  bearing and shows the cardinal point and degrees; it is deliberately not clipped to the map
+  frame.
+
+MapLibre is vendored under `public/vendor/`, so play does not depend on a CDN or a third-party
+script at runtime. The map still needs network access for tiles and terrain. Credits for
+OpenStreetMap, OpenFreeMap and Copernicus appear directly below the map; full data-source notes
+are in `docs/SERVER.md`.
+
+The Unity client's `RadarView` remains the stylised 2D placeholder. The real 3D map currently
+lives in the browser client because it can be tested and shipped without an App Store build.
 
 ## Client networking
 
@@ -144,5 +177,6 @@ set-up is reproducible on any machine or in the cloud.
 
 ## Deliberately not here yet
 
-Push notifications, background location while the screen is locked, AR, a Cesium/3D map, and a
-multi-instance backend. See `docs/ROADMAP.md`.
+Push notifications, background location while the screen is locked, AR, a Cesium or authored 3D
+map inside Unity, and a multi-instance backend. The browser client already has a real 3D map;
+see `docs/ROADMAP.md`.

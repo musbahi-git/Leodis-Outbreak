@@ -16,22 +16,31 @@ Captured runners become hunters.
 | --- | --- |
 | Unity project, Git, GitHub, Build Automation linked | Done |
 | Bootstrap screen (title, `Ready` → `Started`) | Done, rebuilt on UI Toolkit |
-| On-device demo mode with synthetic players, reveals, captures, stylised 2D map | Implemented, awaiting device test |
-| Authoritative game server (60 tests, 300-player local load test) | Done, not deployed |
+| On-device Unity demo mode with synthetic players, reveals, captures, stylised 2D map | Implemented, awaiting device test |
+| Authoritative game server (73 tests, 300-player local load test) | Done, live on Render's free tier |
 | Browser play client at `/play`, served by the game server | Working: hosted, joined, started, played and ended in a real browser |
+| Real 3D Leeds map in the browser client | Working: OpenStreetMap building extrusions, terrain, landmarks, route and compass rendered at true coordinates |
+| Server-checked admin panel | Working: passcode login, game creation, settings, start/end and admin lock |
 | Server tests in GitHub Actions (Node 20 and 22) | Workflow added; runs on Node 20 and 22 |
 | Unity online client: host/join, GPS, long-poll sync, practice mode | Written, not compiled or device-tested |
 | Android build: one-click APK menu, see `docs/ANDROID-RELEASE.md` | Ready, needs Unity with Android Build Support installed |
-| Server deployed with a public URL | Blocked on a hosting account |
+| Server deployed with a public URL | Live at <https://leodis-outbreak.onrender.com> (free tier, so it sleeps when idle) |
 | First Android cloud build | Next |
 | First iOS cloud build | Blocked on Apple Developer Program enrolment, see `docs/IOS-RELEASE.md` |
-| Map experiment (Cesium vs stylised) | Later, see `docs/ROADMAP.md` |
+| Cesium or authored 3D map inside Unity | Later; the browser client already uses real geodata, see `docs/ROADMAP.md` |
 
-Nothing in the online path has run on a phone yet, and the Unity project has not been compiled
-since the networking code was added. The browser client at `/play` has been driven end to end in
-Chrome — hosted, joined from a second tab, started, played with real browser geolocation, ended — so the server and
-the HTTP contract it shares with Unity are exercised. Treat the Unity client as ready for its
-first editor compile, not as proven.
+Nothing in the Unity online path has run on a phone yet, and the Unity project has not been
+compiled since the networking code was added. The browser client at `/play` has been driven end
+to end in Chrome — hosted, joined from a second tab, started, played with real browser
+geolocation, ended — so the server and the HTTP contract it shares with Unity are exercised. The
+3D map was inspected close-up at Leeds city centre: real building extrusions, terrain and street
+labels rendered, with 42 buildings in view and 24 above 25 m. Treat the Unity client as ready for
+its first editor compile, not as proven.
+
+The browser map is real OpenStreetMap geometry, not hand-modelled or photorealistic art. There is
+no free, keyless source of a photorealistic Leeds mesh; Google's Photorealistic 3D Tiles need a
+billed API key. The map therefore uses OpenFreeMap vector tiles, OpenStreetMap building footprints
+and heights, Copernicus elevation and an OSRM road route, all at their real coordinates.
 
 ## Tech
 
@@ -43,6 +52,9 @@ first editor compile, not as proven.
   blueprint included. See `docs/SERVER.md`.
 - The app talks to an `IGameBackend`: `LocalDemoBackend` for the offline demo,
   `RemoteBackend` for an online game. The UI cannot tell them apart.
+- Browser map: MapLibre GL JS 5.24.2 (vendored, no CDN), OpenFreeMap dark vector tiles built
+  from OpenStreetMap, OSRM road routing and Copernicus terrain tiles. No API key or paid map
+  service is required. Data credits are shown with the map and in `docs/SERVER.md`.
 
 ## Project layout
 
@@ -90,13 +102,20 @@ docs/                           architecture, server API, roadmap, decisions, wo
 
 ```bash
 cd server
-node --test test/        # 60 tests
+node --test test/        # 73 tests
 node src/index.js        # http://localhost:8080
 ```
 
 Open <http://localhost:8080/play> for the browser client: enter a name, host a game, and the
 six-character code appears in the lobby. It is served by the game server itself, so it needs no
-separate deployment and no App Store or signing step.
+separate deployment and no App Store or signing step. The same client is live at
+<https://leodis-outbreak.onrender.com/play>.
+
+The home screen also has an **Admin** button. It opens a passcode screen; the server checks the
+code and returns a short-lived admin token. From the panel you can create a game with a Leeds
+area preset, duration, reveal interval, capture radius and hunter count, then start or end it.
+The development default passcode is `LETSGO`; set `ADMIN_CODE` to a strong value for any real
+event. The passcode is never shipped to the browser.
 
 Then set the server address on the `App` object in the Bootstrap scene (**Server Url Override**),
 or change `GameConfig.DefaultServerUrl`. Host a game to get a six-character code, and join that
