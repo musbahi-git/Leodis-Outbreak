@@ -24,7 +24,7 @@ Captured runners become hunters.
 | Server-checked admin panel | Working: passcode login, game creation, settings, start/end and admin lock |
 | Server tests in GitHub Actions (Node 20 and 22) | Workflow provided; the verified run is local `npm test` (103 passing) |
 | Unity online client: host/join, GPS, long-poll sync, practice mode | Written, compiled and covered by editor checks; not device-tested |
-| Android build: one-click APK menu, see `docs/ANDROID-RELEASE.md` | Ready, needs Unity with Android Build Support installed |
+| Android build: one-click APK menu, see `docs/ANDROID-RELEASE.md` | Built locally: arm64 debug APK, package and signature checked; not installed or launched |
 | Server deployed with a public URL | Live at <https://leodis-outbreak.onrender.com> (free tier, so it sleeps when idle) |
 | First Android cloud build | Next |
 | First iOS cloud build | Blocked on Apple Developer Program enrolment, see `docs/IOS-RELEASE.md` |
@@ -39,7 +39,10 @@ playtest from a controlled Leeds location, including automatic recovery after a 
 timeout. The server and the HTTP contract it shares with Unity are therefore exercised by a
 real browser client. The 3D map was inspected close-up at Leeds city centre: real building
 extrusions, terrain and street labels rendered, with 42 buildings in view and 24 above 25 m.
-Treat the Unity client as compiled and editor-tested, not device-proven.
+A debug-signed arm64 Android APK has been built, and its package metadata, v2 signature and zip
+alignment verified with Android build-tools 36.0.0. It has not been installed or launched, because
+no Android device was attached. Treat the Unity client as compiled and editor-tested, not
+device-proven.
 
 The browser client also carries a web app manifest, full-screen display metadata and 192, 512,
 maskable and Apple touch icons, so Safari can add it to the iPhone Home Screen as an app-like

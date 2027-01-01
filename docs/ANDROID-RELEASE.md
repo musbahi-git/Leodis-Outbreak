@@ -4,9 +4,9 @@ The Unity project is already configured for Android: package `com.musbahi.leodis
 minimum SDK 26, portrait only, debug signing. `Assets/_Project/Scripts/Editor/AndroidBuildSetup.cs`
 adds the two menu items that finish the job, mirroring the iOS setup script.
 
-Nothing in this document has been run in this environment: there is no Unity installation, Android
-SDK or Gradle here, so no APK has been produced. These are the steps that produce one on a machine
-that has Unity.
+A debug APK was built locally on 1 January 2027 with Unity 6000.6.8f1 and checked with the Android
+SDK tools. It has not been installed or launched, because no Android device was attached. The rest
+of this document covers rebuilding it and testing it on hardware.
 
 ## What the editor script does
 
@@ -24,6 +24,23 @@ The pre-build entry point, for Unity Build Automation, is:
 ```
 -executeMethod LeodisOutbreak.EditorTools.AndroidBuildSetup.Apply
 ```
+
+## Verified local build — 1 January 2027
+
+`Builds/Android/LeodisOutbreak.apk` was built in batch mode with Unity 6000.6.8f1. It is 32,232,776
+bytes, SHA-256 `26BB8B85999AFE6AEF27108E842A051813AAEA60061A9066DB9884B468DE72F8`, and is ignored by
+Git. Android build-tools 36.0.0 reported:
+
+- Package `com.musbahi.leodisoutbreak`, version 0.1.0 (version code 1), label "Leodis: Outbreak".
+- Minimum SDK 26, target and compile SDK 36; launcher
+  `com.unity3d.player.UnityPlayerGameActivity`.
+- Native code for `arm64-v8a` only.
+- A valid APK Signature Scheme v2 signature from the Android Debug certificate. This is a debug
+  build, not a store or release build.
+- Successful `zipalign` verification with 4-byte alignment.
+
+These are static checks of the artifact. The APK has not been installed or launched: no Android
+device was attached. Use the checklist below to record what happens on real hardware.
 
 ## Route A — build an APK locally
 

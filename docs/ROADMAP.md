@@ -15,6 +15,9 @@ be demonstrated. Do not let UI polish or architecture planning delay the next wo
 
 - [x] Title "Leodis: Outbreak", status "Ready", one button → "Started".
 - [x] Rebuilt on UI Toolkit with a generated scene.
+- [x] Local Android debug APK built and statically verified: arm64-v8a, package
+      `com.musbahi.leodisoutbreak`, min SDK 26, v2 debug signature and zip alignment. Not installed
+      or launched; no Android device was attached.
 - [ ] First Android cloud build downloaded and launched on a device.
 - [ ] Apple Developer Program enrolment (US$99/year; the student fee waiver does not cover
       individuals). Then: distribution certificate (.p12) + ad-hoc provisioning profile with the
