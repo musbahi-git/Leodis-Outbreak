@@ -23,7 +23,7 @@ stateless. The design uses:
 - shared admin authentication and login throttling;
 - paid Redis persistence with a recovery point of at most one second.
 
-This removes the single-instance restriction without sticky sessions. It does not make one
+This would remove the single-instance restriction without sticky sessions. It does not make one
 250-player hunt faster on its own: a hunt is still one serialized session document. A larger
 instance or a change to the snapshot protocol is the route to a faster single hunt.
 
