@@ -49,6 +49,11 @@
                     </ui:VisualElement>
                     <ui:Button name="online-retry-button" text="Retry" class="button button--ghost online-retry online-retry--hidden" />
                 </ui:VisualElement>
+
+                <ui:VisualElement name="home-location-alert" class="location-alert location-alert--hidden">
+                    <ui:Label name="home-location-text" text="" class="location-alert__text" />
+                    <ui:Button name="home-location-button" text="Fix location" class="button button--ghost location-alert__button" />
+                </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement class="home__bottom">
                 <ui:VisualElement class="home__links">
@@ -83,7 +88,10 @@
             </ui:VisualElement>
 
             <ui:Label name="hud-brief" text="" class="hud__brief" />
-            <ui:Label name="gps-status" text="" class="hud__gps" />
+            <ui:VisualElement class="hud__gps-row">
+                <ui:Label name="gps-status" text="" class="hud__gps" />
+                <ui:Button name="gps-help-button" text="Fix location" class="button button--link hud__gps-help hud__gps-help--hidden" />
+            </ui:VisualElement>
 
             <ui:VisualElement class="radar-frame">
                 <ui:VisualElement name="radar-host" class="radar-host" />
@@ -147,6 +155,25 @@
                 </ui:VisualElement>
             </ui:ScrollView>
             <ui:Button name="help-back-button" text="Back" class="button button--secondary" />
+        </ui:VisualElement>
+
+        <!-- LOCATION HELP -->
+        <ui:VisualElement name="location-screen" class="screen screen--help screen--hidden">
+            <ui:ScrollView class="help__scroll">
+                <ui:Label text="LOCATION" class="eyebrow" />
+                <ui:Label text="Get a GPS fix" class="title title--small" />
+                <ui:VisualElement class="help__block">
+                    <ui:Label name="location-title" text="Location permission" class="help__heading" />
+                    <ui:Label name="location-body" text="" class="help__body" />
+                </ui:VisualElement>
+                <ui:VisualElement class="help__block">
+                    <ui:Label text="WHY THIS MATTERS" class="help__heading" />
+                    <ui:Label text="Live games use your real position to draw the map, make reveals and decide captures. Leodis never guesses a position when the phone has no usable fix." class="help__body" />
+                </ui:VisualElement>
+            </ui:ScrollView>
+            <ui:Button name="location-open-settings-button" text="Open Settings" class="button button--secondary" />
+            <ui:Button name="location-retry-button" text="Retry location" class="button button--primary" />
+            <ui:Button name="location-back-button" text="Back" class="button button--ghost" />
         </ui:VisualElement>
 
         <!-- SETTINGS -->

@@ -83,6 +83,9 @@ namespace LeodisOutbreak
         private Button _leaveLobbyButton;
         private VisualElement _onlineSpinner;
         private Button _onlineRetryButton;
+        private VisualElement _homeLocationAlert;
+        private Label _homeLocationText;
+        private Button _homeLocationButton;
         private IVisualElementScheduledItem _spinnerTicker;
         private int _spinnerStep;
         private OnlineRequestKind _onlineRequest;
@@ -112,6 +115,14 @@ namespace LeodisOutbreak
         private Button _helpBackButton;
         private VisualElement _modalScreen;
 
+        // Location help
+        private VisualElement _locationScreen;
+        private Label _locationTitle;
+        private Label _locationBody;
+        private Button _locationOpenSettingsButton;
+        private Button _locationRetryButton;
+        private Button _locationBackButton;
+
         // Profile
         private IProfileStore _profileStore;
         private PlayerProfile _profile;
@@ -123,6 +134,7 @@ namespace LeodisOutbreak
         private Label _hudDemo;
         private Label _hudBrief;
         private Label _gpsStatus;
+        private Button _gpsHelpButton;
         private string _gpsText;
         private LocationTone _gpsTone;
         private bool _gpsSet;
@@ -201,6 +213,8 @@ namespace LeodisOutbreak
 
             _backend.Tick(Time.unscaledDeltaTime);
             ApplySafeAreaIfChanged();
+            UpdateGpsStatus();
+            UpdateLocationGuidance();
 
             // The capture banner clears itself, so a player who is running does not have to
             // stop and tap it. Tapping Got it is the shortcut, not the only way out.
@@ -258,6 +272,9 @@ namespace LeodisOutbreak
             _leaveLobbyButton = _root.Q<Button>("leave-lobby-button");
             _onlineSpinner = _root.Q<VisualElement>("online-spinner");
             _onlineRetryButton = _root.Q<Button>("online-retry-button");
+            _homeLocationAlert = _root.Q<VisualElement>("home-location-alert");
+            _homeLocationText = _root.Q<Label>("home-location-text");
+            _homeLocationButton = _root.Q<Button>("home-location-button");
 
             _settingsButton = _root.Q<Button>("settings-button");
             _settingsScreen = _root.Q<VisualElement>("settings-screen");
@@ -280,6 +297,7 @@ namespace LeodisOutbreak
             _hudDemo = _root.Q<Label>("hud-demo");
             _hudBrief = _root.Q<Label>("hud-brief");
             _gpsStatus = _root.Q<Label>("gps-status");
+            _gpsHelpButton = _root.Q<Button>("gps-help-button");
             _hudTimer = _root.Q<Label>("hud-timer");
             _hudConnection = _root.Q<Label>("hud-connection");
             _captureBanner = _root.Q<VisualElement>("capture-banner");
@@ -309,6 +327,13 @@ namespace LeodisOutbreak
             _helpScreen = _root.Q<VisualElement>("help-screen");
             _helpBackButton = _root.Q<Button>("help-back-button");
 
+            _locationScreen = _root.Q<VisualElement>("location-screen");
+            _locationTitle = _root.Q<Label>("location-title");
+            _locationBody = _root.Q<Label>("location-body");
+            _locationOpenSettingsButton = _root.Q<Button>("location-open-settings-button");
+            _locationRetryButton = _root.Q<Button>("location-retry-button");
+            _locationBackButton = _root.Q<Button>("location-back-button");
+
             if (_homeScreen == null || _statusLabel == null || _startButton == null || _hudScreen == null || _endScreen == null)
             {
                 Debug.LogError("GameApp: Bootstrap.uxml is missing required elements. Re-run Leodis > Setup > Rebuild Bootstrap Scene.", this);
@@ -330,7 +355,13 @@ namespace LeodisOutbreak
                 compassHost.Add(_compass);
             }
 
-            _screens = new ScreenSwitcher(_homeScreen, _hudScreen, _endScreen, _helpScreen, _settingsScreen);
+            _screens = new ScreenSwitcher(
+                _homeScreen,
+                _hudScreen,
+                _endScreen,
+                _helpScreen,
+                _locationScreen,
+                _settingsScreen);
 
             _startButton.clicked += OnStartClicked;
             if (_endButton != null)
@@ -436,6 +467,31 @@ namespace LeodisOutbreak
             if (_onlineRetryButton != null)
             {
                 _onlineRetryButton.clicked += OnOnlineRetryClicked;
+            }
+
+            if (_homeLocationButton != null)
+            {
+                _homeLocationButton.clicked += OnLocationHelpClicked;
+            }
+
+            if (_gpsHelpButton != null)
+            {
+                _gpsHelpButton.clicked += OnLocationHelpClicked;
+            }
+
+            if (_locationOpenSettingsButton != null)
+            {
+                _locationOpenSettingsButton.clicked += OnLocationOpenSettingsClicked;
+            }
+
+            if (_locationRetryButton != null)
+            {
+                _locationRetryButton.clicked += OnLocationRetryClicked;
+            }
+
+            if (_locationBackButton != null)
+            {
+                _locationBackButton.clicked += OnLocationBackClicked;
             }
 
             if (_captureDismiss != null)
@@ -604,6 +660,31 @@ namespace LeodisOutbreak
             if (_onlineRetryButton != null)
             {
                 _onlineRetryButton.clicked -= OnOnlineRetryClicked;
+            }
+
+            if (_homeLocationButton != null)
+            {
+                _homeLocationButton.clicked -= OnLocationHelpClicked;
+            }
+
+            if (_gpsHelpButton != null)
+            {
+                _gpsHelpButton.clicked -= OnLocationHelpClicked;
+            }
+
+            if (_locationOpenSettingsButton != null)
+            {
+                _locationOpenSettingsButton.clicked -= OnLocationOpenSettingsClicked;
+            }
+
+            if (_locationRetryButton != null)
+            {
+                _locationRetryButton.clicked -= OnLocationRetryClicked;
+            }
+
+            if (_locationBackButton != null)
+            {
+                _locationBackButton.clicked -= OnLocationBackClicked;
             }
 
             if (_helpBackButton != null)
@@ -1420,6 +1501,89 @@ namespace LeodisOutbreak
             _screens.Show(_homeScreen);
         }
 
+        private void OnLocationHelpClicked()
+        {
+            if (_locationScreen == null)
+            {
+                return;
+            }
+
+            LocationStatus status = default;
+            if (TryGetLocationStatus(out LocationStatus live))
+            {
+                status = live;
+            }
+
+            if (_locationTitle != null)
+            {
+                _locationTitle.text = LocationPresentation.Heading(status);
+            }
+
+            if (_locationBody != null)
+            {
+                _locationBody.text = LocationPresentation.Guidance(status);
+            }
+
+            _modalScreen = _locationScreen;
+            _screens.Show(_locationScreen);
+        }
+
+        private void OnLocationOpenSettingsClicked()
+        {
+            LocationSettings.Open();
+        }
+
+        private void OnLocationRetryClicked()
+        {
+            if (_remote != null && _remote.HasJoined)
+            {
+                _remote.Location.Restart();
+            }
+
+            CloseLocationHelp();
+        }
+
+        private void OnLocationBackClicked()
+        {
+            CloseLocationHelp();
+        }
+
+        /// <summary>Closes location help and returns to whichever live screen is underneath.</summary>
+        private void CloseLocationHelp()
+        {
+            _modalScreen = null;
+            ShowLiveScreen();
+        }
+
+        private void ShowLiveScreen()
+        {
+            if (_backend == null || _backend.View == null)
+            {
+                _screens.Show(_homeScreen);
+                return;
+            }
+
+            switch (_backend.View.Phase)
+            {
+                case SessionPhase.Running:
+                case SessionPhase.Ended:
+                    if (_backend.View.Phase == SessionPhase.Ended)
+                    {
+                        _screens.Show(_endScreen);
+                    }
+                    else
+                    {
+                        _screens.Show(_hudScreen);
+                    }
+
+                    break;
+
+                default:
+                    _screens.Show(_homeScreen);
+                    break;
+            }
+        }
+
         private void OnCopyCodeClicked()
         {
             string code = _remote != null ? _remote.SessionCode : string.Empty;
@@ -1546,18 +1710,50 @@ namespace LeodisOutbreak
                 return;
             }
 
-            LocationProvider location = _remote != null && object.ReferenceEquals(_backend, _remote)
-                ? _remote.Location
-                : null;
-
-            if (location == null)
+            if (!TryGetLocationStatus(out LocationStatus status))
             {
                 SetGpsStatus(string.Empty, LocationTone.Neutral);
                 return;
             }
 
-            LocationStatus status = location.Status;
             SetGpsStatus(LocationPresentation.Describe(status), LocationPresentation.Tone(status));
+        }
+
+        /// <summary>
+        /// Shows an actionable location warning on the home screen and beside the HUD readout,
+        /// but only when the player can change something. A healthy fix leaves the HUD quiet.
+        /// </summary>
+        private void UpdateLocationGuidance()
+        {
+            bool hasStatus = TryGetLocationStatus(out LocationStatus status);
+            bool needsAction = hasStatus && LocationPresentation.RequiresAction(status);
+
+            if (_homeLocationAlert != null)
+            {
+                _homeLocationAlert.style.display = needsAction ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+
+            if (needsAction && _homeLocationText != null)
+            {
+                _homeLocationText.text = LocationPresentation.Describe(status);
+            }
+
+            if (_gpsHelpButton != null)
+            {
+                _gpsHelpButton.EnableInClassList("hud__gps-help--hidden", !needsAction);
+            }
+        }
+
+        private bool TryGetLocationStatus(out LocationStatus status)
+        {
+            if (_remote == null || !_remote.HasJoined)
+            {
+                status = default;
+                return false;
+            }
+
+            status = _remote.Location.Status;
+            return true;
         }
 
         private void SetGpsStatus(string text, LocationTone tone)

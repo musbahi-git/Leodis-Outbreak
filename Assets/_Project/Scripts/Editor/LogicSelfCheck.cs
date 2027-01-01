@@ -297,10 +297,79 @@ namespace LeodisOutbreak.EditorTools
             var waiting = Status(false, FixQuality.None, 0f, double.PositiveInfinity, FixRejection.NoTimestamp);
             Equal("Waiting for a GPS fix.", LocationPresentation.Describe(waiting), "no fix yet says so");
             EqualEnum(LocationTone.Neutral, LocationPresentation.Tone(waiting), "waiting is not an error");
+            Equal(false, LocationPresentation.RequiresAction(waiting), "a young wait needs no action");
+
+            var almostTimedOut = Status(
+                false,
+                FixQuality.None,
+                0f,
+                double.PositiveInfinity,
+                FixRejection.NoTimestamp,
+                LocationAvailability.Running,
+                29.0);
+            Equal(false, LocationPresentation.RequiresAction(almostTimedOut), "twenty-nine seconds is still a normal wait");
+
+            var timedOut = Status(
+                false,
+                FixQuality.None,
+                0f,
+                double.PositiveInfinity,
+                FixRejection.NoTimestamp,
+                LocationAvailability.Running,
+                30.0);
+            Contains("No GPS fix after 30 s", LocationPresentation.Describe(timedOut), "a thirty second wait gives clear advice");
+            Equal(true, LocationPresentation.RequiresAction(timedOut), "a thirty second wait offers help");
+            Equal("No GPS fix yet", LocationPresentation.Heading(timedOut), "a timed-out fix has its own heading");
+            Contains("clear view of the sky", LocationPresentation.Guidance(timedOut), "the fix guidance explains where to stand");
+
+            var denied = Status(
+                false,
+                FixQuality.None,
+                0f,
+                double.PositiveInfinity,
+                FixRejection.NoTimestamp,
+                LocationAvailability.Denied);
+            Contains("permission is denied", LocationPresentation.Describe(denied), "denied permission is named");
+            EqualEnum(LocationTone.Bad, LocationPresentation.Tone(denied), "denied permission is a problem");
+            Equal(true, LocationPresentation.RequiresAction(denied), "denied permission offers help");
+            Equal("Location permission denied", LocationPresentation.Heading(denied), "denied permission has its own heading");
+            Contains("Open Settings", LocationPresentation.Guidance(denied), "denied permission points at Settings");
+
+            var disabled = Status(
+                false,
+                FixQuality.None,
+                0f,
+                double.PositiveInfinity,
+                FixRejection.NoTimestamp,
+                LocationAvailability.Disabled);
+            Contains("Location Services are off", LocationPresentation.Describe(disabled), "disabled services read differently from denied permission");
+            Equal(true, LocationPresentation.RequiresAction(disabled), "disabled services offer help");
+
+            var starting = Status(
+                false,
+                FixQuality.None,
+                0f,
+                double.PositiveInfinity,
+                FixRejection.NoTimestamp,
+                LocationAvailability.Starting,
+                45.0);
+            Equal(false, LocationPresentation.RequiresAction(starting), "a pending permission prompt is not a timeout");
+
+            var idle = Status(
+                false,
+                FixQuality.None,
+                0f,
+                double.PositiveInfinity,
+                FixRejection.NoTimestamp,
+                LocationAvailability.Idle);
+            Equal("Location has not started", LocationPresentation.Heading(idle), "an idle provider says it has not started");
+            Equal(true, LocationPresentation.RequiresAction(idle), "an idle provider offers a retry");
 
             var approximate = Status(false, FixQuality.None, 900f, double.PositiveInfinity, FixRejection.ApproximateLocation);
             Contains("Precise Location", LocationPresentation.Describe(approximate), "approximate location explains the setting to change");
             EqualEnum(LocationTone.Bad, LocationPresentation.Tone(approximate), "approximate location is a problem");
+            Equal(true, LocationPresentation.RequiresAction(approximate), "approximate location offers Settings guidance");
+            Equal("Turn on Precise Location", LocationPresentation.Heading(approximate), "approximate location names the setting to change");
 
             var settling = Status(false, FixQuality.None, 90f, double.PositiveInfinity, FixRejection.Inaccurate);
             Contains("still settling", LocationPresentation.Describe(settling), "a coarse fix explains it is settling");
@@ -678,7 +747,14 @@ namespace LeodisOutbreak.EditorTools
             };
         }
 
-        private static LocationStatus Status(bool hasFix, FixQuality quality, float accuracyMetres, double ageSeconds, FixRejection rejection)
+        private static LocationStatus Status(
+            bool hasFix,
+            FixQuality quality,
+            float accuracyMetres,
+            double ageSeconds,
+            FixRejection rejection,
+            LocationAvailability availability = LocationAvailability.Unknown,
+            double waitingSeconds = 0.0)
         {
             return new LocationStatus
             {
@@ -686,7 +762,9 @@ namespace LeodisOutbreak.EditorTools
                 Quality = quality,
                 AccuracyMetres = accuracyMetres,
                 AgeSeconds = ageSeconds,
-                LastRejection = rejection
+                LastRejection = rejection,
+                Availability = availability,
+                WaitingSeconds = waitingSeconds
             };
         }
 

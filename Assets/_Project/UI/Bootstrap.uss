@@ -762,13 +762,60 @@
 }
 /* ---------- location precision ---------- */
 
+.location-alert {
+    margin-top: 18px;
+    padding: 20px 24px;
+    background-color: rgba(255, 90, 110, 0.08);
+    border-radius: 20px;
+    border-width: 1px;
+    border-color: rgba(255, 90, 110, 0.38);
+}
+
+.location-alert--hidden {
+    display: none;
+}
+
+.location-alert__text {
+    font-size: 24px;
+    color: var(--color-text);
+    white-space: normal;
+}
+
+.location-alert__button {
+    height: 72px;
+    font-size: 24px;
+    margin-top: 14px;
+    border-radius: 36px;
+}
+
+.hud__gps-row {
+    flex-direction: row;
+    align-items: center;
+    margin-top: -6px;
+    margin-bottom: 18px;
+}
+
 .hud__gps {
+    flex-grow: 1;
+    flex-shrink: 1;
     font-size: 22px;
     letter-spacing: 1px;
     color: var(--color-text-muted);
     white-space: normal;
-    margin-top: -6px;
-    margin-bottom: 18px;
+    margin: 0;
+}
+
+.hud__gps-help {
+    flex-shrink: 0;
+    width: auto;
+    height: 64px;
+    font-size: 20px;
+    color: var(--color-runner);
+    margin: 0 0 0 12px;
+}
+
+.hud__gps-help--hidden {
+    display: none;
 }
 
 .hud__gps--good {

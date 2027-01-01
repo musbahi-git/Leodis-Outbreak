@@ -27,12 +27,15 @@ agreed here but not yet written, **Later** means deliberately deferred.
 ```
 Home ──┬── How to play ── back
        ├── Settings ── back
+       ├── Location help ── back
        ├── Join a game ──┐
        ├── Host a game ──┴── Lobby ── HUD ── Results ── Home
        └── Offline demo ───────────── HUD ── Results ── Home
 ```
 
-Screens never stack more than one level deep except Home → How to play → back.
+Location help opens from the home alert or the HUD GPS row and returns to whichever
+screen was underneath. Screens never stack more than one level deep except
+Home → How to play → back.
 The HUD is the only screen that can be left without a navigation decision, and
 leaving it always goes through Results or an explicit confirmation.
 
@@ -167,9 +170,9 @@ Status: 1 is **Designed**, 2 and 3 are **Later**.
 
 | Situation | Required behaviour | Status |
 |--|--|--|
-| Location permission denied | Explain, offer Settings deep link guidance, keep the demo playable. | Partly built |
+| Location permission denied | Explain, offer Settings deep link guidance, keep the demo playable. | Built |
 | Location services off | Distinct message from permission denied. | Built |
-| No GPS fix within 30 s | Explain sky view and retry; never start a live session on a guess. | Designed |
+| No GPS fix within 30 s | Explain sky view and retry; never start a live session on a guess. | Built |
 | Poor accuracy (> 75 m) | Reject the fix and say so. | Built |
 | Glitch jump | A reading that would need impossible travel is dropped; three in a row resync. | Built |
 | Fix goes stale | Past 20 s the position is no longer presented as current. | Built |
@@ -256,6 +259,12 @@ The HUD says which of these is happening, in one line, coloured by severity:
 `GPS signal lost. Last fix 34 s ago.`, `Approximate location only. Turn on Precise
 Location for Leodis in Settings.`, `Waiting for a GPS fix.` The line is absent in
 the offline demo, where there is no real position to report.
+
+When the player can change something — permission denied, services off, approximate
+location, or no fix after 30 s — the same line also appears as a home alert and a help
+action appears beside the HUD readout. Location help gives the step-by-step fix, a
+Settings button that opens the app's own settings page on iOS and Android, and a retry
+that genuinely restarts `Input.location`. A healthy fix leaves all of it hidden.
 
 Every case above is asserted in the headless logic check — null island, missing
 accuracy, 500 m and 90 m rejections, a 6 m acceptance, duplicate handling, a real
