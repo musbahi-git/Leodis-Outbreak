@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Text;
 using LeodisOutbreak.Core;
 using LeodisOutbreak.Demo;
@@ -73,6 +74,7 @@ namespace LeodisOutbreak.Net
 
         private readonly SessionView _view = new SessionView();
         private readonly LocationProvider _location = new LocationProvider();
+        private readonly List<EventDto> _eventHistory = new List<EventDto>();
 
         private string _baseUrl = string.Empty;
         private string _code = string.Empty;
@@ -88,6 +90,8 @@ namespace LeodisOutbreak.Net
         private int _consecutiveFailures;
         private bool _requestInFlight;
         private float _requestStartedAt;
+        private bool _paused;
+        private UnityWebRequest _activeRequest;
         private readonly IRangingProvider _ranging = new NativeRangingProvider();
         private string _pendingReciprocalPeerId = string.Empty;
 
@@ -95,6 +99,36 @@ namespace LeodisOutbreak.Net
         public void Configure(string baseUrl)
         {
             _baseUrl = string.IsNullOrEmpty(baseUrl) ? string.Empty : baseUrl.TrimEnd('/');
+        }
+
+        /// <summary>
+        /// A phone in a pocket must not keep polling or holding the GPS awake. Polling and
+        /// location stop on the way out; on the way back, polling starts with a sync that
+        /// carries the last sequence number the client saw, so the server sends only what
+        /// happened while it was away and no event is counted twice.
+        /// </summary>
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused == _paused)
+            {
+                return;
+            }
+
+            _paused = paused;
+            if (!HasJoined)
+            {
+                return;
+            }
+
+            if (paused)
+            {
+                StopPolling();
+                _location.Stop();
+                return;
+            }
+
+            StartPolling();
+            _location.Request();
         }
 
         // ------------------------------------------------------------------ joining
@@ -133,6 +167,7 @@ namespace LeodisOutbreak.Net
             _code = string.IsNullOrEmpty(joined.code) ? code : joined.code;
             _playerToken = joined.playerToken;
             _lastSeq = 0;
+            _eventHistory.Clear();
             _consecutiveFailures = 0;
             StatusMessage = "Joined. Waiting for the game to start...";
             StartPolling();
@@ -173,6 +208,7 @@ namespace LeodisOutbreak.Net
             _code = created.code;
             _organiserToken = created.organiserToken;
             _lastSeq = 0;
+            _eventHistory.Clear();
 
             string body = "{\"name\":" + Json.Str(displayName) + "}";
             int joinStatus = -1;
@@ -331,6 +367,7 @@ namespace LeodisOutbreak.Net
             _playerToken = string.Empty;
             _organiserToken = string.Empty;
             _lastSeq = 0;
+            _eventHistory.Clear();
             _consecutiveFailures = 0;
             StatusMessage = string.Empty;
             PlayAgainError = string.Empty;
@@ -374,6 +411,14 @@ namespace LeodisOutbreak.Net
             {
                 StopCoroutine(_pollRoutine);
                 _pollRoutine = null;
+            }
+
+            // A request stopped mid-flight will never reach its own cleanup, so do it here.
+            _requestInFlight = false;
+            if (_activeRequest != null)
+            {
+                _activeRequest.Dispose();
+                _activeRequest = null;
             }
         }
 
@@ -582,15 +627,13 @@ namespace LeodisOutbreak.Net
                 }
             }
 
+            EventLogMerge.MergeInto(_eventHistory, snapshot.events, EventLineLimit);
             _view.RecentEvents.Clear();
-            if (snapshot.events != null)
+            // Newest first, matching the order the demo backend produces.
+            for (int i = _eventHistory.Count - 1; i >= 0; i--)
             {
-                // Newest first, matching the order the demo backend produces.
-                for (int i = snapshot.events.Count - 1; i >= 0 && _view.RecentEvents.Count < EventLineLimit; i--)
-                {
-                    EventDto line = snapshot.events[i];
-                    _view.RecentEvents.Add(LocalDemoBackend.FormatClock(line.at) + "  " + line.message);
-                }
+                EventDto line = _eventHistory[i];
+                _view.RecentEvents.Add(LocalDemoBackend.FormatClock(line.at) + "  " + line.message);
             }
 
             RaiseViewChanged();
@@ -699,6 +742,7 @@ namespace LeodisOutbreak.Net
                 }
 
                 request.timeout = RequestRetryPolicy.RequestTimeoutSeconds;
+                _activeRequest = request;
                 yield return request.SendWebRequest();
 
                 status = (int)request.responseCode;
@@ -709,6 +753,7 @@ namespace LeodisOutbreak.Net
                     body = string.IsNullOrEmpty(body) ? request.error : body;
                 }
 
+                _activeRequest = null;
                 request.Dispose();
 
                 if (!RequestRetryPolicy.ShouldRetry(status, attempt, idempotent))

@@ -179,7 +179,7 @@ Status: 1 is **Designed**, 2 and 3 are **Later**.
 | Approximate location only | Explain that Precise Location must be on for Leodis. | Built |
 | Request timeout | Bounded retries with increasing delay, then a clear failure state. | Built |
 | Session expired (401) | Stop polling, explain, return Home. | Built |
-| App backgrounded | Pause polling, resume on foreground, resync immediately, never double-count events. | Designed |
+| App backgrounded | Pause polling, resume on foreground, resync immediately, never double-count events. | Built |
 | Network lost mid-game | `RECONNECTING` and then `OFFLINE` beside the clock, recovery on the next successful sync, no data invented. | Built |
 | Server asleep (free tier) | First request may take ~30 s; show waking-up copy rather than a timeout. | Built |
 
@@ -190,6 +190,11 @@ start, end and rematch are deliberately single-attempt: repeating a join would p
 same player in the lobby twice, which is worse than a clear failure the player can retry
 by hand. A join that takes longer than three seconds shows waking-server copy, because
 the free instance sleeps when idle and a cold start is normal rather than a fault.
+
+Backgrounding a phone stops both polling and location, so a pocketed device is not
+holding the GPS awake. Coming back starts a sync that carries the last sequence number
+the client saw, and the client merges events by that number too: a repeated delivery
+updates a line instead of adding a second, and the HUD keeps the six most recent.
 
 ## 11. Polish checklist
 

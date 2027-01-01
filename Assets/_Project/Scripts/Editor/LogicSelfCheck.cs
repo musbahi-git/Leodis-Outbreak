@@ -79,6 +79,7 @@ namespace LeodisOutbreak.EditorTools
             CheckRangingPolicy();
             CheckConnectionStatus();
             CheckRequestRetryPolicy();
+            CheckEventLogMerge();
             CheckCaptureDetail();
             CheckCompass();
             CheckLobby();
@@ -520,6 +521,59 @@ namespace LeodisOutbreak.EditorTools
             Equal(false, RequestRetryPolicy.IsServerWaking(2.9f), "a normal reply is not called a waking server");
             Equal(true, RequestRetryPolicy.IsServerWaking(3f), "three seconds of waiting reads as a waking server");
             Equal(true, RequestRetryPolicy.IsServerWaking(30f), "a cold start is still a waking server");
+        }
+
+        private static void CheckEventLogMerge()
+        {
+            var history = new List<EventDto>();
+            EventLogMerge.MergeInto(history, null, 6);
+            Equal(0, history.Count, "no delta leaves the event history alone");
+
+            EventLogMerge.MergeInto(
+                history,
+                new List<EventDto> { EventLine(2, "two", 20f), EventLine(1, "one", 10f) },
+                6);
+            Equal(2, history.Count, "a delta adds its events");
+            Equal(1, history[0].seq, "the merge keeps ascending sequence order");
+            Equal(2, history[1].seq, "the newest event stays last");
+
+            EventLogMerge.MergeInto(
+                history,
+                new List<EventDto> { EventLine(2, "two again", 20f), EventLine(2, "two again", 20f) },
+                6);
+            Equal(2, history.Count, "a repeated sequence is never added twice");
+            Equal("two again", history[1].message, "a repeated sequence updates the line in place");
+
+            EventLogMerge.MergeInto(
+                history,
+                new List<EventDto> { EventLine(0, "zero", 0f), EventLine(-4, "negative", 0f), null },
+                6);
+            Equal(2, history.Count, "events without a real sequence number are ignored");
+
+            var capped = new List<EventDto>();
+            EventLogMerge.MergeInto(
+                capped,
+                new List<EventDto>
+                {
+                    EventLine(1, "one", 1f),
+                    EventLine(2, "two", 2f),
+                    EventLine(3, "three", 3f),
+                    EventLine(4, "four", 4f),
+                    EventLine(5, "five", 5f)
+                },
+                3);
+            Equal(3, capped.Count, "the event history is capped");
+            Equal(3, capped[0].seq, "the cap drops the oldest lines");
+            Equal(5, capped[2].seq, "the cap keeps the newest line");
+
+            var disabled = new List<EventDto>();
+            EventLogMerge.MergeInto(disabled, new List<EventDto> { EventLine(1, "one", 1f) }, 0);
+            Equal(0, disabled.Count, "a zero limit keeps no events");
+        }
+
+        private static EventDto EventLine(int seq, string message, float at)
+        {
+            return new EventDto { seq = seq, type = "test", message = message, at = at };
         }
 
         private static void CheckCaptureDetail()
