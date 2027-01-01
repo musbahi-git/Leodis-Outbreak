@@ -141,6 +141,71 @@
     margin-bottom: 8px;
 }
 
+/* ---------- online card ---------- */
+
+.online-card {
+    width: 100%;
+    margin-top: 40px;
+}
+
+.online-card__label {
+    font-size: 22px;
+    letter-spacing: 3px;
+    color: var(--color-text-muted);
+    margin-top: 18px;
+    margin-bottom: 8px;
+}
+
+.field {
+    background-color: rgba(255, 255, 255, 0.06);
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: var(--color-line);
+    padding: 14px 20px;
+    font-size: 40px;
+    color: var(--color-text);
+    margin-bottom: 4px;
+}
+
+.field .unity-text-field__input {
+    color: var(--color-text);
+    font-size: 40px;
+}
+
+.button--ghost {
+    background-color: transparent;
+    border-width: 2px;
+    border-color: var(--color-line);
+    color: var(--color-text);
+    height: 104px;
+    border-radius: 52px;
+    font-size: 34px;
+    -unity-font-style: normal;
+    margin-top: 16px;
+}
+
+.button--ghost:active {
+    background-color: var(--color-bg-raised);
+    scale: 0.97 0.97;
+}
+
+.host-panel {
+    margin-top: 24px;
+    padding: 24px 28px 28px 28px;
+    background-color: var(--color-bg-raised);
+    border-radius: 24px;
+    border-width: 1px;
+    border-color: var(--color-line);
+}
+
+.host-panel__code {
+    font-size: 64px;
+    -unity-font-style: bold;
+    letter-spacing: 10px;
+    color: var(--color-runner);
+    margin-bottom: 16px;
+}
+
 /* ---------- buttons ---------- */
 
 .button {

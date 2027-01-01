@@ -1,0 +1,256 @@
+# Leodis: Outbreak — game server
+
+The authoritative server for online games. It is plain Node.js with **zero runtime
+dependencies**, so it runs anywhere Node 20 runs and needs no build step.
+
+The server owns the truth: roles, timers, reveals, captures and boundary eliminations are all
+decided here, never on the phone. The Unity client sends its GPS position and its intent
+(`tag`) and renders whatever snapshot comes back.
+
+## Run it locally
+
+```bash
+cd server
+node --test test/        # 41 tests
+node src/index.js        # listens on http://localhost:8080
+```
+
+Then check it is alive:
+
+```bash
+curl -s localhost:8080/healthz
+```
+
+Point the Unity client at it in one of two ways: edit `GameConfig.DefaultServerUrl`, or set
+the `Server Url Override` field on the `App` object in the Bootstrap scene. The phone must be
+able to reach the address, so `localhost` only works in the Unity editor on the same machine.
+
+### Testing from a phone on your own Wi-Fi
+
+`localhost` on the phone means the phone, so use the computer's LAN address (for example
+`http://192.168.1.24:8080`) and make sure both are on the same network. iOS blocks plain HTTP by
+default through App Transport Security, so for a local-only debug build either enable
+**Player Settings > Other Settings > Allow downloads over HTTP**, or put the server behind an
+HTTPS tunnel. A deployed server is HTTPS and needs neither.
+
+## Configuration
+
+All optional, read from the environment at start-up.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `8080` | HTTP port. Render and most hosts inject this. |
+| `DATA_DIR` | `./data` | Where the session snapshot (`state.json`) is written every 5 s. |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+| `TICK_INTERVAL_MS` | `500` | How often session timers, reveals and disconnects are evaluated. |
+| `PERSIST_INTERVAL_MS` | `5000` | How often state is flushed to disk. |
+| `SESSION_RETENTION_MINUTES` | `120` | How long an ended session stays in memory before it is swept. |
+
+Game rules (area, radius, duration, capture radius, reveal interval) are per-session and are
+clamped server-side. The defaults are Woodhouse Moor: centre `53.81083, -1.56111`, radius
+280 m, 30-minute games, a reveal every 120 s, 12 m capture radius.
+
+## API
+
+Every response is JSON. Errors always look like this, with a matching HTTP status:
+
+```json
+{ "ok": false, "error": { "code": "invalid_code", "message": "Session codes are six characters." } }
+```
+
+Tokens are returned exactly once, at creation or join, and are sent as
+`Authorization: Bearer <token>`. The server only stores SHA-256 hashes of them.
+
+### `GET /healthz`
+
+Liveness and a session count. Also available as `GET /health`.
+
+```json
+{ "ok": true, "service": "leodis-outbreak-server", "version": "1.0.0", "uptimeSeconds": 42, "sessions": 1, "now": "2027-01-01T12:00:00.000Z" }
+```
+
+### `GET /`
+
+A small HTML status page listing open sessions, their phase and player count. Useful to check a
+deployment in a browser without any tooling.
+
+### `POST /v1/sessions` — create a session (the host)
+
+Body may be empty, or supply rule overrides:
+
+```json
+{ "config": { "durationSeconds": 1800, "revealIntervalSeconds": 120, "captureRadiusMetres": 12 } }
+```
+
+Response `201`:
+
+```json
+{
+  "ok": true,
+  "code": "GBEBFX",
+  "organiserToken": "…",
+  "config": { "…applied, clamped rules…" },
+  "area": { "centerLat": 53.81083, "centerLon": -1.56111, "radiusMetres": 280 },
+  "maxPlayers": 300
+}
+```
+
+Keep `organiserToken` on the hosting device. It is the only way to start or end the session.
+
+### `GET /v1/sessions/:code`
+
+Public lobby summary: `phase`, `playerCount`, `maxPlayers`, `area`, `config`. Use it to show
+"3 players waiting" before joining.
+
+### `POST /v1/sessions/:code/join`
+
+```json
+{ "name": "Ahmad" }
+```
+
+Response `201` with `playerId`, `playerToken`, `name` and `phase`. Joining is only allowed in
+the lobby phase. Names are trimmed and length-checked.
+
+### `POST /v1/sessions/:code/start`
+
+Organiser bearer token required. Body may include `{ "practice": true }`, which starts a solo
+game with no hunters — useful for testing on a real phone without a second player.
+
+### `POST /v1/sessions/:code/end`
+
+Organiser bearer token required. Ends the session for everyone and publishes the outcome.
+
+### `POST /v1/sessions/:code/announce`
+
+Organiser bearer token required. Body `{ "message": "…" }`, published to all players as an
+event, for a "we start in two minutes" style message.
+
+### `POST /v1/sync` — the main game loop call
+
+Player bearer token required. The client calls this roughly once a second while the app is open.
+
+```json
+{
+  "code": "GBEBFX",
+  "lastSeq": 41,
+  "waitMs": 900,
+  "position": { "lat": 53.8109, "lon": -1.5612, "accuracy": 8 },
+  "action": { "type": "tag", "targetId": "p_abc123" }
+}
+```
+
+All fields except `code` are optional. `waitMs` turns the call into a long poll: if nothing has
+changed since `lastSeq`, the server holds the request open (up to 25 s) until something does.
+That is what makes the lobby and the HUD update instantly without hammering the server.
+
+Response:
+
+```json
+{
+  "ok": true,
+  "unchanged": false,
+  "positionStatus": { "…accepted or rejected, with a reason…" },
+  "actionStatus": { "…result of the tag…" },
+  "snapshot": { "…the full authoritative view for this player…" }
+}
+```
+
+`positionStatus` and `actionStatus` are `null` when the request did not include them; the Unity
+client ignores both and reads the snapshot.
+
+### Snapshot shape
+
+```json
+{
+  "seq": 42,
+  "serverTime": "2027-01-01T12:00:00.000Z",
+  "code": "GBEBFX",
+  "phase": "running",
+  "outcome": "undecided",
+  "elapsedSeconds": 312,
+  "remainingSeconds": 1488,
+  "secondsUntilNextReveal": 48,
+  "revealsPublished": 2,
+  "area": { "centerLat": 53.81083, "centerLon": -1.56111, "radiusMetres": 280 },
+  "config": { "…" },
+  "you": { "id": "p_abc123", "name": "Ahmad", "role": "runner", "state": "active", "connected": true, "capturesMade": 0 },
+  "players": [
+    {
+      "id": "p_abc123",
+      "name": "Ahmad",
+      "role": "runner",
+      "state": "active",
+      "you": true,
+      "connected": true,
+      "hasPosition": true,
+      "position": { "lat": 53.8109, "lon": -1.5612 },
+      "positionIsLive": true,
+      "positionAgeSeconds": 0.4,
+      "positionPublishedAt": 312.1,
+      "accuracyMetres": 8
+    }
+  ],
+  "events": [ { "seq": 42, "type": "reveal", "message": "Reveal 2 published.", "at": 300 } ]
+}
+```
+
+Two things about this payload are deliberate and load-bearing for Unity:
+
+- **No nulls.** `hasPosition` says whether `position` means anything, and `positionIsLive` says
+  whether it is current. `JsonUtility` cannot deserialise `null` into a numeric field, and a
+  null object becomes a default instance, so every number is always present.
+- **Numbers only where they fit.** Coordinates are 6 decimal places (about 10 cm), which is far
+  more precision than GPS gives, and fit comfortably in a `float` on the client.
+
+## Who can see what
+
+This is enforced in `snapshotFor` on the server, not in the client:
+
+- Your own position is always live and exact.
+- Hunters' positions are public to everyone in the session.
+- Another runner's position is only sent after a reveal, and then it stays at the revealed
+  point until the next reveal — moving does not update what hunters see.
+- Eliminated and disconnected players are reported without a position.
+
+## Deploying
+
+The repo contains a `render.yaml` blueprint and a `server/Dockerfile`, so a Render account can
+deploy it with no manual configuration:
+
+1. Push this repo to GitHub (already done).
+2. In Render: **New > Blueprint**, pick the repo, apply. It reads `render.yaml`, builds
+   `server/Dockerfile` and health-checks `/healthz`.
+3. When the service is live, copy its URL (for example
+   `https://leodis-outbreak.onrender.com`) into `GameConfig.DefaultServerUrl` in
+   `Assets/_Project/Scripts/Runtime/Net/GameConfig.cs`, so every build points at it.
+
+Any other container host works the same way:
+
+```bash
+cd server
+docker build -t leodis-server .
+docker run -p 8080:8080 -e DATA_DIR=/data -v leodis-data:/data leodis-server
+```
+
+### What free hosting actually gives you
+
+- The free instance sleeps after a period of inactivity, so the first request after a quiet
+  spell takes tens of seconds. Open the URL in a browser before a play test to wake it.
+- Free instances have no persistent disk. Sessions live in memory, so a restart or redeploy
+  ends any game in progress. `DATA_DIR` is writable but ephemeral; that is fine for game state,
+  and the snapshot exists so a restart during a session can be investigated.
+- One instance only. Sessions are in memory and there is no cross-instance coordination, so do
+  not scale this to multiple instances without adding a shared store.
+
+## Load behaviour
+
+`tools/loadtest.js` simulates players that join, start and then sync at 1 Hz with a wandering
+position:
+
+```bash
+node tools/loadtest.js 250 20     # 250 players for 20 seconds
+```
+
+On the development machine, 250 players produced about 250 sync requests per second with zero
+errors, p50 6.9 ms, p95 38.4 ms and p99 100 ms. That covers the 250-player target for a single
+game on one instance. Treat these numbers as a local baseline, not a production guarantee.

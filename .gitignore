@@ -136,3 +136,15 @@ crashlytics-build.properties
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# Signing material must never be committed. Keep certificates and profiles in Unity Build
+# Automation or a password manager; see docs/IOS-RELEASE.md.
+*.p12
+*.mobileprovision
+*.cer
+*.p8
+*.keystore
+*.jks
+
+# Server runtime state
+server/data/

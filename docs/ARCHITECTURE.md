@@ -2,51 +2,97 @@
 
 ## Goal of this stage
 
-Ship a small, polished, demonstrable app quickly while leaving clean seams for the real
-backend, the real map and real location. Everything below is in the repository today.
+Ship a small, polished, demonstrable app quickly while keeping clean seams for the real map and
+AR. The offline demo, the online client and the authoritative server all exist in the
+repository today. The demo runs in the editor; the online path has been exercised against a
+local server with automated tests. Neither has been on a phone yet.
 
 ## Layers
 
 ```
 UI (UI Toolkit)            Bootstrap.uxml / Bootstrap.uss / RadarView / ScreenSwitcher
-        │  reads SessionView, sends intents (start / end / reset)
+        │  reads SessionView, sends intents (start / end / reset / join / host)
 GameApp (MonoBehaviour)    owns one IGameBackend, ticks it, renders SessionView
         │
 IGameBackend               interface: StartSession, EndSession, ResetToLobby, Tick, View, ViewChanged
         │
-LocalDemoBackend           on-device simulation (today)
-RemoteBackend              networked client of the real server (later, same interface)
+LocalDemoBackend           on-device simulation, no network, no location
+RemoteBackend              HTTP client for server/, owns LocationProvider, polls /v1/sync
+        │
+server/                    authoritative game server (Node.js, zero dependencies)
 ```
 
-The UI depends only on `SessionView` and `IGameBackend`. Swapping the demo for a networked
-backend should not touch any UI code.
+The UI depends only on `SessionView` and `IGameBackend`. `GameApp` switches which backend is
+active with a single subscription swap, so the same screens drive the offline demo and a real
+online game.
 
 ## Trust boundary
 
-The brief requires that hidden runner coordinates are protected server-side and never sent
-to hunters. The demo backend already models this:
+The brief requires that hidden runner coordinates are protected server-side and never sent to
+hunters. Both backends enforce it, and only the server's copy matters online:
 
-- `LocalDemoBackend` keeps true runner positions in a private class.
-- The `SessionView` it publishes contains, for runners, only the **last revealed position** and
-  the session time at which it was revealed.
-- Hunters are public and shown live.
-- Even the synthetic hunter AI navigates using revealed positions only, so the demo behaves
-  like the real game will.
+- `server/src/session.js` builds every snapshot per viewer in `snapshotFor` / `_playerView`.
+  Your own position is live, hunters are public, and another runner's position is sent only
+  after a reveal and then frozen at the revealed point until the next one.
+- `LocalDemoBackend` mirrors the rule so the demo behaves like the real game.
+- The client never receives data it is not allowed to show, so a modified app cannot reveal
+  runner positions.
 
-The real server will own the same rule. The client must never receive data it is not allowed
-to show.
+Tokens are bearer secrets returned once at creation or join. The server stores only SHA-256
+hashes and compares them in constant time.
 
 ## Session model
 
 - `SessionPhase`: `Lobby → Running → Ended`.
 - `SessionOutcome`: `RunnersSurvived` (timer ran out), `AllRunnersCaptured`, `Aborted`.
 - Capture rule: a hunter within `CaptureRadiusMetres` of a runner's true position captures the
-  runner; the runner's role flips to `Hunter` (from the brief).
+  runner; the runner's role flips to `Hunter`.
 - Reveals: every `RevealIntervalSeconds` the server publishes the position of every free runner.
   The first reveal is published at session start.
-- Positions are local metres relative to a play-area origin (x east, y north). When real
-  geolocation arrives, a projection from latitude/longitude to this local frame will be added
-  on the backend side; the UI contract stays the same.
+- A solo start is allowed and treated as practice: no hunters are assigned, so the game can be
+  field-tested by one person.
+
+Online, all of the above is decided by the server on a 500 ms tick. The phone sends its GPS
+position and its intent, and renders whatever comes back. The client has no authority over
+timers, roles, captures or boundaries.
+
+## Server
+
+`server/` is plain Node.js with no runtime dependencies, so it runs anywhere Node 20 runs and
+needs no build step. `docs/SERVER.md` is the API reference and the deployment guide.
+
+- `src/session.js` — the game engine. Join, start, tag, tick, reveal, boundary eliminations,
+  anti-teleport checks, per-viewer snapshots, JSON round-tripping.
+- `src/store.js` — sessions in memory, periodic atomic snapshot to `DATA_DIR/state.json`.
+- `src/http.js` — JSON API plus a small HTML status page. `POST /v1/sync` is a long poll: if
+  nothing has changed it holds the request for up to 25 s, so the lobby and HUD update the
+  moment something happens without polling in a tight loop.
+- `src/index.js` — wiring, tick loop, persistence loop, graceful shutdown.
+- `test/` — 41 tests covering geometry, the session engine and the HTTP API.
+- `tools/loadtest.js` — simulated players for load checks.
+
+Sessions live in one process. There is no shared store, so the service must run as a single
+instance until that changes.
+
+## Client networking
+
+- `Net/Json.cs` builds request bodies by hand, with invariant culture number formatting, so no
+  reflection or third-party JSON library is involved.
+- `Net/RemoteDtos.cs` mirrors the server's response fields with `[Serializable]` classes.
+  Field names are camelCase because `JsonUtility` matches JSON keys to field names exactly.
+- The server never sends `null` for a number or an object. `hasPosition` says whether a position
+  is meaningful and `positionIsLive` says whether it is current, because `JsonUtility` cannot
+  deserialise `null` into a `float` and turns a null object into a default instance.
+- `RemoteBackend` posts the player's position with each sync, applies the returned snapshot and
+  ends polling on a 401 so a dead session degrades to a clear status message rather than a loop
+  of failing requests.
+
+## Location
+
+`Location/LocationProvider.cs` wraps `Input.location`: it requests 5 m / 1 s updates, rejects
+fixes with no timestamp, zero coordinates or worse than 75 m accuracy, and exposes a small state
+machine (`Idle`, `Starting`, `Running`, `Denied`, `Disabled`). The demo never asks for location;
+only the online path does. Denying permission leaves the app usable offline.
 
 ## Scene
 
@@ -74,10 +120,10 @@ set-up is reproducible on any machine or in the cloud.
 ## Assemblies
 
 - `LeodisOutbreak.Runtime` — ships in builds. No editor code.
-- `LeodisOutbreak.Editor` — editor only (scene builder, validation). References Runtime,
-  `Unity.InputSystem`, `UnityEngine.UI` (for `EventSystem`).
+- `LeodisOutbreak.Editor` — editor only (scene builder, validation, iOS player settings and
+  Xcode build). References Runtime, `Unity.InputSystem`, `UnityEngine.UI` (for `EventSystem`).
 
 ## Deliberately not here yet
 
-Authentication, networking, real location, background tracking, AR, Cesium/3D map, backend
-service. See `docs/ROADMAP.md`.
+Push notifications, background location while the screen is locked, AR, a Cesium/3D map, and a
+multi-instance backend. See `docs/ROADMAP.md`.

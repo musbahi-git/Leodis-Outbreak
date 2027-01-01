@@ -36,25 +36,33 @@ be demonstrated. Do not let UI polish or architecture planning delay the next wo
   2D radar. Pick based on phone rendering performance and readability.
 - Add Cesium only after milestone 1 is complete on the iPhone.
 
-## 4. Location on iOS and Android — investigate early
+## 4. Location on iOS and Android — client written, unverified on device
 
-- Foreground location with `Input.location` or a native plugin; measure update freshness and
-  battery.
-- Investigate what is possible when the screen is locked on iOS (background location
-  permission, "Always" authorisation, limits imposed by the OS). Do not promise uninterrupted
-  background tracking or exact update intervals.
-- Measure reconnect behaviour after the app is suspended.
+- [x] Foreground location behind `LocationProvider` (`Input.location`, 5 m / 1 s updates,
+      fixes worse than 75 m rejected, explicit denied/disabled states).
+- [ ] Measure update freshness and battery drain on the iPhone.
+- [ ] Investigate what is possible when the screen is locked on iOS (background location
+      permission, "Always" authorisation, limits imposed by the OS). Do not promise uninterrupted
+      background tracking or exact update intervals.
+- [ ] Measure reconnect behaviour after the app is suspended.
 
-## 5. Backend and one complete small-group loop
+## 5. Backend and one complete small-group loop — server done, client unverified
 
-- Choose backend technology (undecided). Requirements: owns hidden runner coordinates, applies
-  reveal rules, supports 10–20 players first with a path to 250.
-- `RemoteBackend : IGameBackend`. Lobby, roles, start, reveals, captures, end.
-- Field test with a small group in a bounded campus area.
+- [x] Backend chosen: authoritative Node.js service in `server/`, zero runtime dependencies.
+      Owns hidden runner coordinates, reveals, captures, boundaries and disconnects. 41 tests
+      passing; API and deployment documented in `docs/SERVER.md`.
+- [x] `RemoteBackend : IGameBackend`, plus join/host UI on the home screen. Lobby, roles, start,
+      reveals, captures, end, practice mode for a solo field test.
+- [ ] Deploy the server to a host and put the real URL in `GameConfig.DefaultServerUrl`
+      (blueprint committed; needs a hosting account).
+- [ ] Compile in Unity, then field test with a small group in a bounded campus area.
 
 ## 6. Scale and AR
 
-- Load-test the backend with simulated clients toward 250 players.
+- [x] Local load test: 250 simulated players, 250 sync requests per second, zero errors,
+      p95 38 ms (see `docs/SERVER.md`).
+- [ ] Repeat the load test against the deployed host, and decide whether a second instance or a
+      shared session store is ever needed. Today sessions live in one process.
 - Optional AR mode (AR Foundation with ARKit/ARCore providers): hunters "blink through walls"
   using only data the backend is allowed to reveal. Baseline builds keep "Requires ARKit
   support" off.

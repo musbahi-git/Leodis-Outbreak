@@ -1,0 +1,372 @@
+// HTTP surface for the game server.
+//
+// Plain JSON over HTTPS with one long-polling endpoint. No WebSocket dependency: Unity's
+// UnityWebRequest handles this identically on iOS, Android and in the editor, which removes a
+// whole class of plugin and networking problems on device.
+
+import { STATUS_CODES } from "node:http";
+import { MAX_PLAYERS, PHASE, SessionError } from "./session.js";
+import { isValidSessionCode } from "./tokens.js";
+
+const MAX_BODY_BYTES = 64 * 1024;
+const MAX_WAIT_MS = 25000;
+const MAX_SESSIONS = 500;
+const SERVICE_NAME = "leodis-outbreak-server";
+const SERVICE_VERSION = "1.0.0";
+
+function sendJson(res, status, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "content-length": Buffer.byteLength(body),
+    "access-control-allow-origin": "*",
+    "access-control-allow-headers": "authorization, content-type",
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+  });
+  res.end(body);
+}
+
+function sendText(res, status, text, contentType = "text/plain; charset=utf-8") {
+  res.writeHead(status, {
+    "content-type": contentType,
+    "cache-control": "no-store",
+    "content-length": Buffer.byteLength(text),
+    "access-control-allow-origin": "*",
+  });
+  res.end(text);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(new SessionError(413, "body_too_large", "Request body is too large."));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      const text = Buffer.concat(chunks).toString("utf8");
+      if (text.trim().length === 0) {
+        resolve({});
+        return;
+      }
+      try {
+        const parsed = JSON.parse(text);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          reject(new SessionError(400, "invalid_body", "Request body must be a JSON object."));
+          return;
+        }
+        resolve(parsed);
+      } catch {
+        reject(new SessionError(400, "invalid_json", "Request body is not valid JSON."));
+      }
+    });
+    req.on("error", (error) => reject(error));
+  });
+}
+
+function bearerToken(req) {
+  const header = req.headers.authorization;
+  if (typeof header !== "string") {
+    return "";
+  }
+  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
+  return match ? match[1].trim() : "";
+}
+
+function requireBearer(req) {
+  const token = bearerToken(req);
+  if (!token) {
+    throw new SessionError(401, "missing_token", "Send an Authorization: Bearer <token> header.");
+  }
+  return token;
+}
+
+/** Short HTML page so a deployment can be checked in a phone browser in one tap. */
+function statusPage({ sessions, now }) {
+  const rows = sessions
+    .map(
+      (session) =>
+        `<tr><td>${session.code}</td><td>${session.phase}</td><td>${session.players}</td><td>${session.elapsedSeconds}s</td></tr>`
+    )
+    .join("");
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leodis: Outbreak server</title>
+<style>
+ body{margin:0;padding:24px;background:#0b1320;color:#e8eef7;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+ h1{font-size:22px;margin:0 0 4px} p{margin:0 0 16px;color:#9fb0c7}
+ table{border-collapse:collapse;width:100%;max-width:560px} th,td{text-align:left;padding:6px 10px;border-bottom:1px solid #1e2b3d;font-variant-numeric:tabular-nums}
+ th{color:#9fb0c7;font-weight:500;font-size:13px;text-transform:uppercase;letter-spacing:.06em}
+ code{background:#141f30;padding:2px 6px;border-radius:4px}
+</style></head>
+<body><h1>Leodis: Outbreak server</h1>
+<p>Online. ${sessions.length} active session${sessions.length === 1 ? "" : "s"}.</p>
+<table><thead><tr><th>Code</th><th>Phase</th><th>Players</th><th>Elapsed</th></tr></thead><tbody>${rows || '<tr><td colspan="4">No sessions yet.</td></tr>'}</tbody></table>
+<p style="margin-top:16px">Health: <code>/healthz</code> &middot; ${new Date(now).toISOString()}</p>
+</body></html>`;
+}
+
+/**
+ * Builds the request handler.
+ * @param {object} options
+ * @param {import("./store.js").SessionStore} options.store
+ * @param {() => number} [options.now]
+ * @param {(level: string, message: string, meta?: object) => void} [options.log]
+ */
+export function createHandler({ store, now = Date.now, log = () => {} }) {
+  const startedAt = now();
+
+  async function route(req, res) {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    const path = url.pathname.replace(/\/+$/, "") || "/";
+    const method = req.method ?? "GET";
+
+    if (method === "OPTIONS") {
+      res.writeHead(204, {
+        "access-control-allow-origin": "*",
+        "access-control-allow-headers": "authorization, content-type",
+        "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-max-age": "86400",
+      });
+      res.end();
+      return;
+    }
+
+    if (method === "GET" && (path === "/healthz" || path === "/health")) {
+      sendJson(res, 200, {
+        ok: true,
+        service: SERVICE_NAME,
+        version: SERVICE_VERSION,
+        uptimeSeconds: Math.round((now() - startedAt) / 1000),
+        sessions: store.size,
+        now: new Date(now()).toISOString(),
+      });
+      return;
+    }
+
+    if (method === "GET" && path === "/") {
+      sendText(
+        res,
+        200,
+        statusPage({ sessions: store.summary(now()), now: now() }),
+        "text/html; charset=utf-8"
+      );
+      return;
+    }
+
+    // POST /v1/sessions — create a lobby, returns the organiser token.
+    if (method === "POST" && path === "/v1/sessions") {
+      if (store.size >= MAX_SESSIONS) {
+        throw new SessionError(503, "server_busy", "Too many sessions are open. Try later.");
+      }
+      const body = await readBody(req);
+      const { session, organiserToken } = store.create({ config: body.config, now: now() });
+      log("info", "Session created", { code: session.code });
+      sendJson(res, 201, {
+        ok: true,
+        code: session.code,
+        organiserToken,
+        config: session.appliedConfig(),
+        area: {
+          centerLat: session.config.centreLat,
+          centerLon: session.config.centreLon,
+          radiusMetres: session.config.areaRadiusMetres,
+        },
+        maxPlayers: MAX_PLAYERS,
+      });
+      return;
+    }
+
+    const sessionMatch = /^\/v1\/sessions\/([A-Za-z0-9]+)(?:\/(join|start|end|announce))?$/.exec(path);
+    if (sessionMatch) {
+      const code = sessionMatch[1].toUpperCase();
+      const action = sessionMatch[2] ?? "";
+      if (!isValidSessionCode(code)) {
+        throw new SessionError(400, "invalid_code", "Session codes are six characters.");
+      }
+      const session = store.require(code);
+
+      if (method === "GET" && action === "") {
+        sendJson(res, 200, {
+          ok: true,
+          code: session.code,
+          phase: session.phase,
+          playerCount: session.playerCount,
+          maxPlayers: MAX_PLAYERS,
+          area: {
+            centerLat: session.config.centreLat,
+            centerLon: session.config.centreLon,
+            radiusMetres: session.config.areaRadiusMetres,
+          },
+          config: session.appliedConfig(),
+        });
+        return;
+      }
+
+      if (method === "POST" && action === "join") {
+        const body = await readBody(req);
+        const { player, token } = session.join({ name: body.name, now: now() });
+        log("info", "Player joined", { code: session.code, player: player.id });
+        sendJson(res, 201, {
+          ok: true,
+          code: session.code,
+          playerId: player.id,
+          playerToken: token,
+          name: player.name,
+          phase: session.phase,
+        });
+        return;
+      }
+
+      if (method === "POST" && action === "start") {
+        const token = requireBearer(req);
+        if (!session.authenticateOrganiser(token)) {
+          throw new SessionError(403, "not_organiser", "Only the organiser can start this session.");
+        }
+        const body = await readBody(req);
+        const applied = session.start({
+          config: body.config,
+          now: now(),
+          practice: body.practice === true,
+        });
+        log("info", "Session started", { code: session.code, players: session.playerCount });
+        sendJson(res, 200, { ok: true, code: session.code, config: applied });
+        return;
+      }
+
+      if (method === "POST" && action === "end") {
+        const token = requireBearer(req);
+        if (!session.authenticateOrganiser(token)) {
+          throw new SessionError(403, "not_organiser", "Only the organiser can end this session.");
+        }
+        session.end({ now: now() });
+        sendJson(res, 200, { ok: true, code: session.code, phase: session.phase });
+        return;
+      }
+
+      if (method === "POST" && action === "announce") {
+        const token = requireBearer(req);
+        if (!session.authenticateOrganiser(token)) {
+          throw new SessionError(403, "not_organiser", "Only the organiser can broadcast.");
+        }
+        const body = await readBody(req);
+        const message =
+          typeof body.message === "string" ? body.message.trim().slice(0, 200) : "";
+        if (message.length === 0) {
+          throw new SessionError(400, "empty_message", "Send a message to broadcast.");
+        }
+        session.addEvent("announce", message, now());
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      throw new SessionError(405, "method_not_allowed", `Cannot ${method} ${path}.`);
+    }
+
+    // POST /v1/sync — the per-player game loop call. Long-polls when nothing has changed.
+    if (method === "POST" && path === "/v1/sync") {
+      const token = requireBearer(req);
+      const body = await readBody(req);
+
+      const code =
+        typeof body.code === "string" ? body.code.toUpperCase() : "";
+      if (!isValidSessionCode(code)) {
+        throw new SessionError(400, "invalid_code", "Send the six-character session code.");
+      }
+      const session = store.require(code);
+      const player = session.authenticatePlayer(token);
+      if (!player) {
+        throw new SessionError(401, "invalid_token", "That player token is not valid for this session.");
+      }
+
+      const nowMs = now();
+      session.heartbeat(player, nowMs);
+
+      let positionStatus = null;
+      if (body.position && typeof body.position === "object") {
+        positionStatus = session.updatePosition({
+          player,
+          lat: Number(body.position.lat),
+          lon: Number(body.position.lon),
+          accuracy: body.position.accuracy === undefined ? null : Number(body.position.accuracy),
+          now: nowMs,
+        });
+      }
+
+      let actionStatus = null;
+      if (body.action && typeof body.action === "object") {
+        if (body.action.type === "tag") {
+          actionStatus = session.tag({
+            player,
+            targetId: String(body.action.targetId ?? ""),
+            now: nowMs,
+          });
+        } else {
+          actionStatus = { ok: false, reason: "unknown_action" };
+        }
+      }
+
+      const sinceSeq = Number.isFinite(Number(body.lastSeq)) ? Number(body.lastSeq) : 0;
+      const requestedWait = Number(body.waitMs);
+      const waitMs = Number.isFinite(requestedWait)
+        ? Math.min(MAX_WAIT_MS, Math.max(0, Math.floor(requestedWait)))
+        : 0;
+
+      const changedNow = session.seq > sinceSeq;
+      if (!changedNow && waitMs > 0) {
+        await session.waitForChange(sinceSeq, waitMs);
+      }
+
+      const viewNow = now();
+      sendJson(res, 200, {
+        ok: true,
+        unchanged: session.seq <= sinceSeq,
+        positionStatus,
+        actionStatus,
+        snapshot: session.snapshotFor({ playerId: player.id, sinceSeq, now: viewNow }),
+      });
+      return;
+    }
+
+    throw new SessionError(404, "not_found", `No route for ${method} ${path}.`);
+  }
+
+  return async function handler(req, res) {
+    const started = now();
+    try {
+      await route(req, res);
+    } catch (error) {
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
+      if (error instanceof SessionError) {
+        sendJson(res, error.statusCode, {
+          ok: false,
+          error: { code: error.code, message: error.message },
+        });
+      } else {
+        log("error", "Unhandled request error", { error: String(error && error.stack ? error.stack : error) });
+        sendJson(res, 500, {
+          ok: false,
+          error: { code: "internal_error", message: "Something went wrong on the server." },
+        });
+      }
+    } finally {
+      const duration = now() - started;
+      const status = res.statusCode || 0;
+      if (!String(req.url ?? "").startsWith("/healthz")) {
+        log("info", `${req.method} ${req.url} ${status} ${duration}ms`, {
+          status: status || STATUS_CODES[status],
+        });
+      }
+    }
+  };
+}

@@ -15,10 +15,26 @@
                     <ui:Label text="STATUS" class="status-card__caption" />
                     <ui:Label name="status-label" text="Ready" class="status-card__value" />
                 </ui:VisualElement>
+
+                <ui:VisualElement class="online-card">
+                    <ui:Label text="PLAY ONLINE" class="status-card__caption" />
+                    <ui:Label text="YOUR NAME" class="online-card__label" />
+                    <ui:TextField name="name-field" class="field" />
+                    <ui:Label text="SESSION CODE" class="online-card__label" />
+                    <ui:TextField name="code-field" class="field" />
+                    <ui:Button name="join-button" text="Join game" class="button button--secondary" />
+                    <ui:Button name="host-button" text="Host a game" class="button button--ghost" />
+                    <ui:VisualElement name="host-panel" class="host-panel">
+                        <ui:Label text="SHARE THIS CODE" class="status-card__caption" />
+                        <ui:Label name="host-code" text="------" class="host-panel__code" />
+                        <ui:Button name="start-hosted-button" text="Start session" class="button button--primary" />
+                    </ui:VisualElement>
+                    <ui:Label name="online-status" text="" class="footer" />
+                </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement class="home__bottom">
                 <ui:Button name="start-button" text="Start" class="button button--primary" />
-                <ui:Label name="home-footer" text="Demo mode · synthetic players · no location access" class="footer" />
+                <ui:Label name="home-footer" text="Online play uses live GPS. Start runs the offline demo." class="footer" />
             </ui:VisualElement>
         </ui:VisualElement>
 

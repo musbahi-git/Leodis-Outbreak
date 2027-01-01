@@ -1,0 +1,401 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { OUTCOME, PHASE, PLAYER_STATE, ROLE, Session, SessionError } from "../src/session.js";
+
+const CENTRE = { lat: 53.81083, lon: -1.56111 };
+const T0 = Date.UTC(2027, 0, 1, 12, 0, 0);
+
+/** Metres north of the play-area centre, as a coordinate. */
+function north(metres) {
+  return { lat: CENTRE.lat + metres / 111320, lon: CENTRE.lon };
+}
+
+function makeSession(overrides = {}) {
+  return new Session({
+    code: "ABC123",
+    now: T0,
+    organiserToken: "organiser-token",
+    config: {
+      durationSeconds: 600,
+      revealIntervalSeconds: 60,
+      captureRadiusMetres: 12,
+      areaRadiusMetres: 280,
+      centreLat: CENTRE.lat,
+      centreLon: CENTRE.lon,
+      startingHunterCount: 1,
+      stalePositionSeconds: 20,
+      disconnectAfterSeconds: 45,
+      ...overrides,
+    },
+  });
+}
+
+function joinTwo(session, now = T0) {
+  const a = session.join({ name: "Ahmad", now });
+  const b = session.join({ name: "Sara", now });
+  return { a, b };
+}
+
+function roleOf(session, id) {
+  return session.playerById(id).role;
+}
+
+test("join rejects empty and duplicate names", () => {
+  const session = makeSession();
+  assert.throws(() => session.join({ name: "", now: T0 }), SessionError);
+  assert.throws(() => session.join({ name: "   ", now: T0 }), SessionError);
+  session.join({ name: "Ahmad", now: T0 });
+  assert.throws(() => session.join({ name: "ahmad", now: T0 }), /already has that name/);
+});
+
+test("join trims and caps names", () => {
+  const session = makeSession();
+  const { player } = session.join({ name: "  Ahmad   Khan  ", now: T0 });
+  assert.equal(player.name, "Ahmad Khan");
+  const { player: longName } = session.join({ name: "x".repeat(80), now: T0 });
+  assert.equal(longName.name.length, 24);
+});
+
+test("start needs two players and assigns one hunter", () => {
+  const session = makeSession();
+  session.join({ name: "Ahmad", now: T0 });
+  assert.throws(() => session.start({ now: T0 }), /At least two players/);
+
+  const { b } = joinTwo2(session);
+  session.start({ now: T0, rng: () => 0.5 });
+  assert.equal(session.phase, PHASE.Running);
+  const hunters = [...session.players.values()].filter((p) => p.role === ROLE.Hunter);
+  const runners = [...session.players.values()].filter((p) => p.role === ROLE.Runner);
+  assert.equal(hunters.length, 1);
+  assert.equal(runners.length, 2);
+  void b;
+});
+
+function joinTwo2(session) {
+  // The first test already added Ahmad; add two more so role maths stays explicit.
+  const b = session.join({ name: "Sara", now: T0 });
+  const c = session.join({ name: "Tom", now: T0 });
+  return { b, c };
+}
+
+test("practice mode starts with one player and no hunters", () => {
+  const session = makeSession();
+  session.join({ name: "Ahmad", now: T0 });
+  assert.throws(() => session.start({ now: T0 }), /At least two players/);
+
+  session.start({ now: T0, practice: true });
+  assert.equal(session.phase, PHASE.Running);
+  const hunters = [...session.players.values()].filter((p) => p.role === ROLE.Hunter);
+  const runners = [...session.players.values()].filter((p) => p.role === ROLE.Runner);
+  assert.equal(hunters.length, 0);
+  assert.equal(runners.length, 1);
+  assert.ok(session.events.some((event) => event.type === "practice"));
+});
+
+test("starting hunter count is clamped to leave at least one runner", () => {
+  const session = makeSession({ startingHunterCount: 50 });
+  session.join({ name: "Ahmad", now: T0 });
+  session.join({ name: "Sara", now: T0 });
+  session.start({ now: T0, rng: () => 0.3 });
+  const hunters = [...session.players.values()].filter((p) => p.role === ROLE.Hunter);
+  const runners = [...session.players.values()].filter((p) => p.role === ROLE.Runner);
+  assert.equal(hunters.length, 1);
+  assert.equal(runners.length, 1);
+});
+
+test("the first reveal happens at start", () => {
+  const session = makeSession();
+  joinTwo(session);
+  session.start({ now: T0, rng: () => 0 });
+  assert.equal(session.revealsPublished, 1);
+  assert.ok(session.events.some((event) => event.type === "reveal"));
+});
+
+test("runners are only visible at their revealed position", () => {
+  const session = makeSession({ revealIntervalSeconds: 15 });
+  const { a, b } = joinTwo(session);
+  session.start({ now: T0, rng: () => 0 });
+
+  const hunter = [...session.players.values()].find((p) => p.role === ROLE.Hunter);
+  const runner = [a.player, b.player].find((p) => p.role === ROLE.Runner);
+  const otherRunner = [a.player, b.player].find((p) => p !== runner);
+
+  // Runner reports a position but no reveal has included it yet.
+  session.updatePosition({ player: runner, ...north(60), accuracy: 5, now: T0 + 1000 });
+  let snapshot = session.snapshotFor({ playerId: hunter.id, now: T0 + 2000 });
+  let view = snapshot.players.find((p) => p.id === runner.id);
+  assert.equal(view.hasPosition, false, "hunter must not see an un-revealed runner");
+
+  // Next reveal publishes it.
+  session.tick(T0 + 15000);
+  snapshot = session.snapshotFor({ playerId: hunter.id, now: T0 + 16000 });
+  view = snapshot.players.find((p) => p.id === runner.id);
+  assert.ok(view.hasPosition, "hunter sees the revealed position");
+  const revealed = { ...view.position };
+
+  // Runner moves again; the hunter must still see the old revealed point.
+  session.updatePosition({ player: runner, ...north(80), accuracy: 5, now: T0 + 17000 });
+  snapshot = session.snapshotFor({ playerId: hunter.id, now: T0 + 18000 });
+  view = snapshot.players.find((p) => p.id === runner.id);
+  assert.deepEqual(view.position, revealed);
+  assert.equal(view.positionIsLive, false);
+
+  // The runner always sees their own live position.
+  snapshot = session.snapshotFor({ playerId: runner.id, now: T0 + 18000 });
+  const own = snapshot.players.find((p) => p.id === runner.id);
+  assert.equal(own.positionIsLive, true);
+  assert.ok(Math.abs(own.position.lat - north(80).lat) < 1e-6);
+
+  // Another runner also only sees the revealed point.
+  snapshot = session.snapshotFor({ playerId: otherRunner.id, now: T0 + 18000 });
+  const fromOther = snapshot.players.find((p) => p.id === runner.id);
+  assert.deepEqual(fromOther.position, revealed);
+});
+
+test("hunters are visible live", () => {
+  const session = makeSession();
+  const { a } = joinTwo(session);
+  session.start({ now: T0, rng: () => 0 });
+  const hunter = [...session.players.values()].find((p) => p.role === ROLE.Hunter);
+
+  session.updatePosition({ player: hunter, ...north(40), accuracy: 5, now: T0 + 1000 });
+  const snapshot = session.snapshotFor({ playerId: a.player.id, now: T0 + 2000 });
+  const view = snapshot.players.find((p) => p.id === hunter.id);
+  assert.ok(view.hasPosition);
+  assert.equal(view.positionIsLive, true);
+});
+
+test("close contact captures a runner and converts them to a hunter", () => {
+  const session = makeSession();
+  const { a, b } = joinTwo(session);
+  session.start({ now: T0, rng: () => 0 });
+  const hunter = [...session.players.values()].find((p) => p.role === ROLE.Hunter);
+  const runner = [a.player, b.player].find((p) => p.role === ROLE.Runner);
+
+  session.updatePosition({ player: hunter, ...north(100), accuracy: 4, now: T0 + 1000 });
+  session.updatePosition({ player: runner, ...north(105), accuracy: 4, now: T0 + 1100 });
+  session.tick(T0 + 2000);
+
+  const updated = session.playerById(runner.id);
+  assert.equal(updated.role, ROLE.Hunter);
+  assert.equal(updated.state, PLAYER_STATE.Converted);
+  assert.ok(session.events.some((event) => event.type === "capture"));
+
+  const snapshot = session.snapshotFor({ playerId: a.player.id, now: T0 + 3000 });
+  const view = snapshot.players.find((p) => p.id === runner.id);
+  assert.equal(view.role, ROLE.Hunter);
+  assert.equal(view.state, PLAYER_STATE.Converted);
+});
+
+test("a distant hunter does not capture", () => {
+  const session = makeSession();
+  const { a, b } = joinTwo(session);
+  session.start({ now: T0, rng: () => 0 });
+  const hunter = [...session.players.values()].find((p) => p.role === ROLE.Hunter);
+  const runner = [a.player, b.player].find((p) => p.role === ROLE.Runner);
+
+  session.updatePosition({ player: hunter, ...north(0), accuracy: 4, now: T0 + 1000 });
+  session.updatePosition({ player: runner, ...north(100), accuracy: 4, now: T0 + 1100 });
+  session.tick(T0 + 2000);
+  assert.equal(session.playerById(runner.id).role, ROLE.Runner);
+});
+
+test("stale positions are not used for captures", () => {
+  const session = makeSession({ stalePositionSeconds: 5 });
+  const { a, b } = joinTwo(session);
+  session.start({ now: T0, rng: () => 0 });
+  const hunter = [...session.players.values()].find((p) => p.role === ROLE.Hunter);
+  const runner = [a.player, b.player].find((p) => p.role === ROLE.Runner);
+
+  session.updatePosition({ player: hunter, ...north(100), accuracy: 4, now: T0 + 1000 });
+  session.updatePosition({ player: runner, ...north(104), accuracy: 4, now: T0 + 1200 });
+  // Nine seconds later both reports are stale; the capture must not fire.
+  session.tick(T0 + 12000);
+  assert.equal(session.playerById(runner.id).role, ROLE.Runner);
+});
+
+test("tag captures within range and refuses beyond it", () => {
+  const session = makeSession();
+  const { a, b } = joinTwo(session);
+  session.start({ now: T0, rng: () => 0 });
+  const hunter = [...session.players.values()].find((p) => p.role === ROLE.Hunter);
+  const runner = [a.player, b.player].find((p) => p.role === ROLE.Runner);
+
+  session.updatePosition({ player: hunter, ...north(200), accuracy: 4, now: T0 + 1000 });
+  session.updatePosition({ player: runner, ...north(160), accuracy: 4, now: T0 + 1000 });
+  const far = session.tag({ player: hunter, targetId: runner.id, now: T0 + 1500 });
+  assert.equal(far.ok, false);
+  assert.equal(far.reason, "too_far");
+
+  // Walk 44 m over five seconds: a plausible pace for the anti-spoofing check.
+  session.updatePosition({ player: runner, ...north(204), accuracy: 4, now: T0 + 6000 });
+  const near = session.tag({ player: hunter, targetId: runner.id, now: T0 + 6500 });
+  assert.equal(near.ok, true);
+  assert.equal(session.playerById(runner.id).role, ROLE.Hunter);
+});
+
+test("a runner cannot tag", () => {
+  const session = makeSession();
+  const { a, b } = joinTwo(session);
+  session.start({ now: T0, rng: () => 0 });
+  const hunter = [...session.players.values()].find((p) => p.role === ROLE.Hunter);
+  const runner = [a.player, b.player].find((p) => p.role === ROLE.Runner);
+  const result = session.tag({ player: runner, targetId: hunter.id, now: T0 + 1000 });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "not_a_hunter");
+});
+
+test("leaving the play area eliminates a player", () => {
+  const session = makeSession({ areaRadiusMetres: 100, boundaryStrikeLimit: 1 });
+  const { a } = joinTwo(session);
+  session.start({ now: T0, rng: () => 0 });
+
+  session.updatePosition({ player: a.player, ...north(160), accuracy: 5, now: T0 + 1000 });
+  assert.equal(session.playerById(a.player.id).state, PLAYER_STATE.Out);
+  assert.ok(session.events.some((event) => event.type === "eliminated"));
+});
+
+test("brief excursions outside the circle need repeated reports", () => {
+  const session = makeSession({ areaRadiusMetres: 100, boundaryStrikeLimit: 3 });
+  const { a } = joinTwo(session);
+  session.start({ now: T0, rng: () => 0 });
+  const player = session.playerById(a.player.id);
+
+  // Each 40 m step takes ten seconds, so the anti-spoofing check accepts them.
+  session.updatePosition({ player, ...north(160), accuracy: 5, now: T0 + 10000 });
+  assert.equal(player.state, PLAYER_STATE.Active, "one report outside is only a strike");
+  session.updatePosition({ player, ...north(80), accuracy: 5, now: T0 + 20000 });
+  assert.equal(player.boundaryStrikes, 0, "coming back inside clears the strikes");
+
+  session.updatePosition({ player, ...north(160), accuracy: 5, now: T0 + 30000 });
+  session.updatePosition({ player, ...north(200), accuracy: 5, now: T0 + 40000 });
+  assert.equal(player.state, PLAYER_STATE.Active, "two strikes in a row is still playable");
+  session.updatePosition({ player, ...north(240), accuracy: 5, now: T0 + 50000 });
+  assert.equal(player.state, PLAYER_STATE.Out, "the third strike eliminates");
+});
+
+test("impossible jumps are ignored, then accepted to recover", () => {
+  const session = makeSession();
+  const { a } = joinTwo(session);
+  session.start({ now: T0, rng: () => 0 });
+  const player = session.playerById(a.player.id);
+
+  const first = session.updatePosition({ player, ...north(0), accuracy: 5, now: T0 + 1000 });
+  assert.equal(first.accepted, true);
+
+  // 5 km in two seconds is not travel.
+  const jump = session.updatePosition({ player, ...north(5000), accuracy: 5, now: T0 + 3000 });
+  assert.equal(jump.accepted, false);
+  assert.equal(jump.reason, "implausible_speed");
+
+  // Two more rejections in a row are tolerated so a real re-fix cannot lock a player out.
+  session.updatePosition({ player, ...north(5000), accuracy: 5, now: T0 + 4000 });
+  const recovered = session.updatePosition({ player, ...north(5000), accuracy: 5, now: T0 + 5000 });
+  assert.equal(recovered.accepted, true);
+});
+
+test("disconnections are announced once", () => {
+  const session = makeSession({ disconnectAfterSeconds: 30 });
+  const { a } = joinTwo(session);
+  session.start({ now: T0, rng: () => 0 });
+
+  const lostConnection = () =>
+    session.events.filter(
+      (event) => event.type === "disconnect" && event.message === `${a.player.name} lost connection.`
+    );
+
+  session.tick(T0 + 31000);
+  assert.equal(session.playerById(a.player.id).connected, false);
+  assert.equal(lostConnection().length, 1);
+
+  session.tick(T0 + 40000);
+  assert.equal(lostConnection().length, 1, "a disconnect is announced once");
+
+  session.updatePosition({ player: session.playerById(a.player.id), ...north(10), accuracy: 5, now: T0 + 41000 });
+  assert.equal(session.playerById(a.player.id).connected, true);
+  assert.ok(session.events.some((event) => event.type === "reconnect"));
+});
+
+test("time up ends the session with runners surviving", () => {
+  const session = makeSession({ durationSeconds: 60 });
+  joinTwo(session);
+  session.start({ now: T0, rng: () => 0 });
+  session.tick(T0 + 61000);
+  assert.equal(session.phase, PHASE.Ended);
+  assert.equal(session.outcome, OUTCOME.RunnersSurvived);
+});
+
+test("capturing every runner ends the session", () => {
+  const session = makeSession({ durationSeconds: 600 });
+  const { a, b } = joinTwo(session);
+  session.start({ now: T0, rng: () => 0 });
+  const hunter = [...session.players.values()].find((p) => p.role === ROLE.Hunter);
+  const runners = [a.player, b.player].filter((p) => p.role === ROLE.Runner);
+
+  session.updatePosition({ player: hunter, ...north(100), accuracy: 4, now: T0 + 1000 });
+  for (const [index, runner] of runners.entries()) {
+    session.updatePosition({ player: runner, ...north(101 + index), accuracy: 4, now: T0 + 1100 });
+  }
+  session.tick(T0 + 2000);
+  assert.equal(session.phase, PHASE.Ended);
+  assert.equal(session.outcome, OUTCOME.AllRunnersCaptured);
+});
+
+test("the organiser can end and announce", () => {
+  const session = makeSession();
+  joinTwo(session);
+  session.start({ now: T0, rng: () => 0 });
+  session.addEvent("announce", "Spotted a hunter near the pavilion.", T0 + 5000);
+  assert.ok(session.events.some((event) => event.type === "announce"));
+  session.end({ now: T0 + 6000 });
+  assert.equal(session.phase, PHASE.Ended);
+  assert.equal(session.outcome, OUTCOME.Aborted);
+});
+
+test("events are only sent once past the client's sequence number", () => {
+  const session = makeSession();
+  const { a } = joinTwo(session);
+  const first = session.snapshotFor({ playerId: a.player.id, now: T0 });
+  assert.ok(first.events.length >= 2);
+  assert.equal(first.events[0].seq > 0, true);
+
+  const second = session.snapshotFor({ playerId: a.player.id, sinceSeq: first.seq, now: T0 });
+  assert.equal(second.events.length, 0);
+});
+
+test("organiser and player tokens are verified by hash", () => {
+  const session = makeSession();
+  assert.equal(session.authenticateOrganiser("organiser-token"), true);
+  assert.equal(session.authenticateOrganiser("wrong"), false);
+  const { token } = session.join({ name: "Ahmad", now: T0 });
+  assert.ok(session.authenticatePlayer(token));
+  assert.equal(session.authenticatePlayer("nope"), null);
+});
+
+test("snapshots survive a JSON round trip", () => {
+  const session = makeSession();
+  const { a, b } = joinTwo(session);
+  session.start({ now: T0, rng: () => 0 });
+  const hunter = [...session.players.values()].find((p) => p.role === ROLE.Hunter);
+  session.updatePosition({ player: hunter, ...north(50), accuracy: 4, now: T0 + 1000 });
+
+  const restored = Session.fromJSON(JSON.parse(JSON.stringify(session.toJSON())));
+  assert.equal(restored.code, session.code);
+  assert.equal(restored.phase, session.phase);
+  assert.equal(restored.playerCount, session.playerCount);
+  assert.equal(restored.authenticateOrganiser("organiser-token"), true);
+
+  const original = session.snapshotFor({ playerId: a.player.id, now: T0 + 2000 });
+  const copy = restored.snapshotFor({ playerId: a.player.id, now: T0 + 2000 });
+  assert.equal(copy.players.length, original.players.length);
+  assert.equal(copy.phase, original.phase);
+  assert.equal(copy.revealsPublished, original.revealsPublished);
+  void b;
+});
+
+test("roleOf helper sees the assigned role", () => {
+  const session = makeSession();
+  const { a } = joinTwo(session);
+  session.start({ now: T0, rng: () => 0 });
+  assert.ok([ROLE.Runner, ROLE.Hunter].includes(roleOf(session, a.player.id)));
+});

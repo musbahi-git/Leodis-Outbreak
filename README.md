@@ -17,17 +17,27 @@ Captured runners become hunters.
 | Unity project, Git, GitHub, Build Automation linked | Done |
 | Bootstrap screen (title, `Ready` → `Started`) | Done, rebuilt on UI Toolkit |
 | On-device demo mode with synthetic players, reveals, captures, stylised 2D map | Implemented, awaiting device test |
+| Authoritative game server (41 tests, 250-player local load test) | Done, not deployed |
+| Unity online client: host/join, GPS, long-poll sync, practice mode | Written, not compiled or device-tested |
+| Server deployed with a public URL | Blocked on a hosting account |
 | First Android cloud build | Next |
-| First iOS cloud build | Blocked on Apple Developer Program enrolment |
-| Map experiment (Cesium vs stylised), real location, backend | Later, see `docs/ROADMAP.md` |
+| First iOS cloud build | Blocked on Apple Developer Program enrolment, see `docs/IOS-RELEASE.md` |
+| Map experiment (Cesium vs stylised) | Later, see `docs/ROADMAP.md` |
+
+Nothing in the online path has run on a phone yet, and the Unity project has not been compiled
+since the networking code was added. Treat it as ready for its first editor compile, not as
+proven.
 
 ## Tech
 
 - Unity **6000.6.8f1** (Unity 6.6), Universal Render Pipeline, Input System, UI Toolkit.
 - Player app: Unity + C#. Portrait only. Bundle id `com.musbahi.leodisoutbreak`.
 - Builds: Unity Build Automation (cloud). No local Xcode or Mac required.
-- Backend: not decided yet. The app talks to an `IGameBackend` interface; the current
-  implementation is an on-device simulation (`LocalDemoBackend`).
+- Backend: Node.js 20, **zero runtime dependencies**, in `server/`. Authoritative for roles,
+  timers, reveals, captures and boundaries. HTTP long poll at 1 Hz. Dockerfile and a Render
+  blueprint included. See `docs/SERVER.md`.
+- The app talks to an `IGameBackend`: `LocalDemoBackend` for the offline demo,
+  `RemoteBackend` for an online game. The UI cannot tell them apart.
 
 ## Project layout
 
@@ -37,17 +47,25 @@ Assets/_Project/
   Scripts/Runtime/              LeodisOutbreak.Runtime assembly
     Core/GameModel.cs           roles, phases, SessionView, SessionConfig, IGameBackend
     Demo/LocalDemoBackend.cs    synthetic players, reveals, captures (device-only, no network)
+    Net/RemoteBackend.cs        HTTP client: join, host, sync, start, end
+    Net/RemoteDtos.cs           [Serializable] mirrors of the server's JSON
+    Net/Json.cs                 hand-built request bodies, invariant culture
+    Net/GameConfig.cs           server URL
+    Location/LocationProvider.cs  GPS wrapper with accuracy filtering
     UI/RadarView.cs             stylised vector map of the play area
     UI/ScreenSwitcher.cs        animated screen transitions
     GameApp.cs                  app entry point, binds UI to the backend
-  Scripts/Editor/               LeodisOutbreak.Editor assembly (scene builder, settings validation)
+  Scripts/Editor/               LeodisOutbreak.Editor assembly (scene builder, validation, iOS settings)
   UI/Bootstrap.uxml / .uss      interface layout and styling
   UI/LeodisTheme.tss            UI Toolkit theme (imports the default runtime theme)
   Fonts/SourceSerif4.ttf        Source Serif 4 (OFL), stand-in for the University of Leeds serif
-docs/                           architecture, roadmap, decisions, workflow
+server/                         game server (Node.js, no dependencies) and its tests
+docs/                           architecture, server API, roadmap, decisions, workflow, iOS release
 ```
 
 ## Run it
+
+### The app
 
 1. Open the project in Unity 6000.6.8f1 and wait for scripts to compile.
 2. Menu **Leodis > Setup > Rebuild Bootstrap Scene** (one-off after pulling, or whenever the
@@ -55,13 +73,34 @@ docs/                           architecture, roadmap, decisions, workflow
    panel settings and sets Bootstrap as the only build scene.
 3. Press Play. Tap **Start**: the status changes to `Started`, then the demo session begins.
 4. **Leodis > Setup > Validate Project Settings** reports identifier, orientation and scene problems.
+5. **Leodis > Setup > Apply iOS Player Settings** writes the location permission text and can be
+   used as a Build Automation pre-build step.
+
+### The server
+
+```bash
+cd server
+node --test test/        # 41 tests
+node src/index.js        # http://localhost:8080
+```
+
+Then set the server address on the `App` object in the Bootstrap scene (**Server Url Override**),
+or change `GameConfig.DefaultServerUrl`. Host a game to get a six-character code, and join that
+code from a second device. With one player the client starts a practice session with no hunters,
+so the whole online loop can be tested on one phone.
+
+The phone cannot reach `localhost`, and iOS blocks plain HTTP unless **Allow downloads over HTTP**
+is enabled for a debug build, so the realistic first online test is the deployed HTTPS server or
+a local server reached over the LAN. `docs/SERVER.md` covers both, including deployment.
 
 ## Docs
 
-- `docs/ARCHITECTURE.md` — how the app is structured and why the UI never sees live runner positions.
+- `docs/ARCHITECTURE.md` — how the app and server are structured and why hidden runner positions never leave the server.
+- `docs/SERVER.md` — API reference, configuration, deployment and load-test numbers.
+- `docs/IOS-RELEASE.md` — the exact Apple account, signing and install steps, and what they cost.
 - `docs/ROADMAP.md` — checkpoints from the project brief, in order.
 - `docs/DECISIONS.md` — decisions taken so far, with reasons.
-- `docs/WORKFLOW.md` — Git, cloud build and iOS/Android signing workflow (no Mac).
+- `docs/WORKFLOW.md` — Git, cloud build and iOS/Android signing workflow.
 
 ## Licences
 

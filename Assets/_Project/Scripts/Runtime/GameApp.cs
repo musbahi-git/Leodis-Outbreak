@@ -1,5 +1,6 @@
 using LeodisOutbreak.Core;
 using LeodisOutbreak.Demo;
+using LeodisOutbreak.Net;
 using LeodisOutbreak.UI;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -10,6 +11,11 @@ namespace LeodisOutbreak
     /// Entry point of the app. Owns the backend instance and binds the UI Toolkit document
     /// (Bootstrap.uxml) to it. One instance lives in the Bootstrap scene on the "App" object,
     /// created by the editor menu Leodis > Setup > Rebuild Bootstrap Scene.
+    /// <para>
+    /// Two backends exist: the offline <see cref="LocalDemoBackend"/> behind the Start button,
+    /// and <see cref="RemoteBackend"/> for a real game against the server. The UI cannot tell
+    /// them apart, it only reads <see cref="SessionView"/>.
+    /// </para>
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
     [DisallowMultipleComponent]
@@ -18,11 +24,19 @@ namespace LeodisOutbreak
         [Header("Demo session")]
         [SerializeField] private SessionConfig _demoConfig = new SessionConfig();
 
+        [Header("Online")]
+        [Tooltip("Overrides the server URL in GameConfig. Leave empty to use the build default.")]
+        [SerializeField] private string _serverUrlOverride = "";
+
         [Header("Behaviour")]
         [Tooltip("Delay between tapping Start and the HUD appearing, so the 'Started' status is visible.")]
         [SerializeField, Range(0f, 2f)] private float _startTransitionSeconds = 0.7f;
 
         private IGameBackend _backend;
+        private LocalDemoBackend _demoBackend;
+        private RemoteBackend _remote;
+        private bool _hosting;
+
         private UIDocument _document;
         private VisualElement _root;
         private bool _bound;
@@ -31,6 +45,14 @@ namespace LeodisOutbreak
         private VisualElement _homeScreen;
         private Label _statusLabel;
         private Button _startButton;
+        private TextField _nameField;
+        private TextField _codeField;
+        private Button _joinButton;
+        private Button _hostButton;
+        private VisualElement _hostPanel;
+        private Label _hostCode;
+        private Button _startHostedButton;
+        private Label _onlineStatus;
 
         // HUD
         private VisualElement _hudScreen;
@@ -60,7 +82,8 @@ namespace LeodisOutbreak
         {
             Application.targetFrameRate = 60;
             _document = GetComponent<UIDocument>();
-            _backend = new LocalDemoBackend();
+            _demoBackend = new LocalDemoBackend();
+            _backend = _demoBackend;
         }
 
         private void OnEnable()
@@ -112,6 +135,15 @@ namespace LeodisOutbreak
             _statusLabel = _root.Q<Label>("status-label");
             _startButton = _root.Q<Button>("start-button");
 
+            _nameField = _root.Q<TextField>("name-field");
+            _codeField = _root.Q<TextField>("code-field");
+            _joinButton = _root.Q<Button>("join-button");
+            _hostButton = _root.Q<Button>("host-button");
+            _hostPanel = _root.Q<VisualElement>("host-panel");
+            _hostCode = _root.Q<Label>("host-code");
+            _startHostedButton = _root.Q<Button>("start-hosted-button");
+            _onlineStatus = _root.Q<Label>("online-status");
+
             _hudScreen = _root.Q<VisualElement>("hud-screen");
             _hudPhase = _root.Q<Label>("hud-phase");
             _hudRole = _root.Q<Label>("hud-role");
@@ -154,6 +186,36 @@ namespace LeodisOutbreak
                 _homeButton.clicked += OnHomeClicked;
             }
 
+            if (_joinButton != null)
+            {
+                _joinButton.clicked += OnJoinClicked;
+            }
+
+            if (_hostButton != null)
+            {
+                _hostButton.clicked += OnHostClicked;
+            }
+
+            if (_startHostedButton != null)
+            {
+                _startHostedButton.clicked += OnStartHostedClicked;
+            }
+
+            if (_nameField != null)
+            {
+                _nameField.maxLength = 24;
+            }
+
+            if (_codeField != null)
+            {
+                _codeField.maxLength = 6;
+            }
+
+            if (_hostPanel != null)
+            {
+                _hostPanel.style.display = DisplayStyle.None;
+            }
+
             _backend.ViewChanged += OnViewChanged;
             _bound = true;
 
@@ -180,6 +242,21 @@ namespace LeodisOutbreak
                 _homeButton.clicked -= OnHomeClicked;
             }
 
+            if (_joinButton != null)
+            {
+                _joinButton.clicked -= OnJoinClicked;
+            }
+
+            if (_hostButton != null)
+            {
+                _hostButton.clicked -= OnHostClicked;
+            }
+
+            if (_startHostedButton != null)
+            {
+                _startHostedButton.clicked -= OnStartHostedClicked;
+            }
+
             _backend.ViewChanged -= OnViewChanged;
             _bound = false;
         }
@@ -188,6 +265,10 @@ namespace LeodisOutbreak
 
         private void OnStartClicked()
         {
+            // The Start button always runs the offline demo, so make sure the demo is the
+            // active backend before asking it to start.
+            UseBackend(_demoBackend);
+
             if (_backend.View.Phase != SessionPhase.Lobby)
             {
                 return;
@@ -213,7 +294,120 @@ namespace LeodisOutbreak
 
         private void OnHomeClicked()
         {
+            _hosting = false;
+            if (_hostPanel != null)
+            {
+                _hostPanel.style.display = DisplayStyle.None;
+            }
+
+            SetOnlineStatus(string.Empty);
             _backend.ResetToLobby();
+        }
+
+        private void OnJoinClicked()
+        {
+            string displayName = _nameField != null ? _nameField.value.Trim() : string.Empty;
+            string code = _codeField != null ? _codeField.value.Trim().ToUpperInvariant() : string.Empty;
+
+            if (displayName.Length == 0)
+            {
+                SetOnlineStatus("Enter your name first.");
+                return;
+            }
+
+            if (code.Length != 6)
+            {
+                SetOnlineStatus("Session codes are six characters.");
+                return;
+            }
+
+            EnsureRemote();
+            if (_remote == null)
+            {
+                return;
+            }
+
+            _hosting = false;
+            if (_hostPanel != null)
+            {
+                _hostPanel.style.display = DisplayStyle.None;
+            }
+
+            SetOnlineStatus("Joining " + code + "...");
+            StartCoroutine(_remote.JoinCoroutine(code, displayName, OnRemoteReady));
+        }
+
+        private void OnHostClicked()
+        {
+            string displayName = _nameField != null ? _nameField.value.Trim() : string.Empty;
+            if (displayName.Length == 0)
+            {
+                SetOnlineStatus("Enter your name first.");
+                return;
+            }
+
+            EnsureRemote();
+            if (_remote == null)
+            {
+                return;
+            }
+
+            _hosting = true;
+            SetOnlineStatus("Creating a session...");
+            StartCoroutine(_remote.HostCoroutine(displayName, OnRemoteReady));
+        }
+
+        private void OnStartHostedClicked()
+        {
+            if (_remote == null || !_remote.IsOrganiser)
+            {
+                return;
+            }
+
+            SetOnlineStatus("Starting...");
+            _remote.RequestStart();
+        }
+
+        private void OnRemoteReady(bool success, string message)
+        {
+            SetOnlineStatus(message);
+            if (!success || _remote == null)
+            {
+                _hosting = false;
+                return;
+            }
+
+            if (_hostPanel != null)
+            {
+                _hostPanel.style.display = _hosting ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+
+            if (_hostCode != null && _hosting)
+            {
+                _hostCode.text = _remote.SessionCode;
+            }
+
+            UseBackend(_remote);
+        }
+
+        private void EnsureRemote()
+        {
+            if (_remote != null)
+            {
+                return;
+            }
+
+            _remote = gameObject.AddComponent<RemoteBackend>();
+            string serverUrl = string.IsNullOrEmpty(_serverUrlOverride) ? GameConfig.ServerUrl : _serverUrlOverride;
+            _remote.Configure(serverUrl);
+        }
+
+        private void SetOnlineStatus(string message)
+        {
+            if (_onlineStatus != null)
+            {
+                _onlineStatus.text = message ?? string.Empty;
+            }
         }
 
         // ------------------------------------------------------------------ rendering
@@ -223,13 +417,30 @@ namespace LeodisOutbreak
             Render(view);
         }
 
+        /// <summary>Switches which backend drives the UI, keeping a single subscription.</summary>
+        private void UseBackend(IGameBackend backend)
+        {
+            if (backend == null || object.ReferenceEquals(backend, _backend))
+            {
+                return;
+            }
+
+            if (_backend != null)
+            {
+                _backend.ViewChanged -= OnViewChanged;
+            }
+
+            _backend = backend;
+            _backend.ViewChanged += OnViewChanged;
+            Render(_backend.View);
+        }
+
         private void Render(SessionView view)
         {
             switch (view.Phase)
             {
                 case SessionPhase.Lobby:
-                    _statusLabel.text = "Ready";
-                    _statusLabel.RemoveFromClassList("status-card__value--started");
+                    RenderLobby(view);
                     _screens.Show(_homeScreen);
                     break;
 
@@ -243,6 +454,40 @@ namespace LeodisOutbreak
                     RenderEnd(view);
                     _screens.Show(_endScreen);
                     break;
+            }
+        }
+
+        private void RenderLobby(SessionView view)
+        {
+            _statusLabel.RemoveFromClassList("status-card__value--started");
+
+            bool online = _remote != null && _remote.HasJoined && object.ReferenceEquals(_backend, _remote);
+            if (!online)
+            {
+                _statusLabel.text = "Ready";
+                _startButton.SetEnabled(true);
+                return;
+            }
+
+            _statusLabel.text = "Online";
+            _startButton.SetEnabled(false);
+
+            string status = _remote.StatusMessage;
+            if (string.IsNullOrEmpty(status))
+            {
+                status = "Waiting for players (" + view.Players.Count + " in the lobby).";
+            }
+
+            SetOnlineStatus(status);
+
+            if (_hostPanel != null)
+            {
+                bool showHostPanel = _hosting && _remote.IsOrganiser;
+                _hostPanel.style.display = showHostPanel ? DisplayStyle.Flex : DisplayStyle.None;
+                if (showHostPanel && _hostCode != null)
+                {
+                    _hostCode.text = _remote.SessionCode;
+                }
             }
         }
 
@@ -284,7 +529,10 @@ namespace LeodisOutbreak
 
             if (_radar != null)
             {
-                _radar.SetView(view, _demoConfig.RevealIntervalSeconds);
+                float revealInterval = _remote != null && object.ReferenceEquals(_backend, _remote)
+                    ? _remote.RevealIntervalSeconds
+                    : _demoConfig.RevealIntervalSeconds;
+                _radar.SetView(view, revealInterval);
             }
 
             RenderEventLog(view);

@@ -1,0 +1,14 @@
+# Render blueprint for the Leodis: Outbreak game server.
+# Apply it with Render > New > Blueprint and pick this repository.
+services:
+  - type: web
+    name: leodis-outbreak
+    runtime: docker
+    plan: free
+    region: frankfurt
+    rootDir: server
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATA_DIR
+        value: /data
