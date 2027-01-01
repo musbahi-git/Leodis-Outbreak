@@ -101,6 +101,8 @@ device steps wait for the signed iOS build.
 - [x] Design a shared session store and multi-instance backend: Redis-compatible authoritative
       sessions, per-session locking and compare-and-set, cross-instance long polls and tick leases
       (see [`MULTI-INSTANCE.md`](MULTI-INSTANCE.md)). Design only; not implemented.
+  - Two-instance test plan written: [`TWO-INSTANCE-TEST-PLAN.md`](TWO-INSTANCE-TEST-PLAN.md).
+    Design-stage; not executed.
 - [ ] Implement the shared store and pass the two-instance, failure and 250-player load tests
       before raising the instance count. Today sessions live in one process.
 - Optional AR mode (AR Foundation with ARKit/ARCore providers): hunters "blink through walls"

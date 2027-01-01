@@ -157,6 +157,7 @@ a local server reached over the LAN. `docs/SERVER.md` covers both, including dep
 - `docs/ARCHITECTURE.md` — how the app and server are structured and why hidden runner positions never leave the server.
 - `docs/SERVER.md` — API reference, configuration, deployment and load-test numbers.
 - `docs/MULTI-INSTANCE.md` — proposed shared session store and stateless multi-instance design; not implemented.
+- `docs/TWO-INSTANCE-TEST-PLAN.md` — the real-process, real-Redis two-instance test gate; design-stage and not yet run.
 - `docs/IPHONE-PLAYTEST.md` — the Safari route, installable Home Screen app, iPhone location settings and native-build options.
 - `docs/IOS-RELEASE.md` — the exact Apple account, signing and install steps, and what they cost.
 - `docs/ANDROID-RELEASE.md` — the APK build routes, install steps and cleartext-HTTP note.

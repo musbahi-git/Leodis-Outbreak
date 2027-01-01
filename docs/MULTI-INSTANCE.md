@@ -500,6 +500,8 @@ from Redis; the file mode is unchanged.
 
 ### Phase 3: Two instances and cross-instance long polls
 
+The detailed case-by-case runbook is [`TWO-INSTANCE-TEST-PLAN.md`](TWO-INSTANCE-TEST-PLAN.md). It is a design-stage plan and has not been executed.
+
 - Start two server processes against one Redis instance and alternate requests between them.
 - Prove a join on A is visible on B, a sync on B can mutate a session created on A, and a long poll
   on A wakes on a change committed by B.
@@ -545,7 +547,9 @@ outcomes.
 | Security | No tokens, positions or Redis URL in logs; internal Redis authentication; admin throttle shared; invalid bearer tokens still rejected |
 
 No shared-store mode is considered tested until the multi-process and failure rows have run against
-real processes and a real Redis instance.
+real processes and a real Redis instance. The concrete two-instance cases, topology, evidence
+requirements and pass/fail gates are in
+[`TWO-INSTANCE-TEST-PLAN.md`](TWO-INSTANCE-TEST-PLAN.md).
 
 ## Security notes
 
