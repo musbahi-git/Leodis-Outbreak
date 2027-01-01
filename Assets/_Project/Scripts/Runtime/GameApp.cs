@@ -169,6 +169,8 @@ namespace LeodisOutbreak
         private Label _endResult;
         private Label _endSummary;
         private Label _endPersonal;
+        private Label _endBestZombie;
+        private Label _endLastSurvivor;
         private ScrollView _endRoster;
         private string _rosterSignature;
         private Button _endPlayAgainButton;
@@ -326,6 +328,8 @@ namespace LeodisOutbreak
             _endResult = _root.Q<Label>("end-result");
             _endSummary = _root.Q<Label>("end-summary");
             _endPersonal = _root.Q<Label>("end-personal");
+            _endBestZombie = _root.Q<Label>("end-best-zombie");
+            _endLastSurvivor = _root.Q<Label>("end-last-survivor");
             _endRoster = _root.Q<ScrollView>("end-roster");
             _endPlayAgainButton = _root.Q<Button>("end-play-again");
             _endNote = _root.Q<Label>("end-note");
@@ -2145,7 +2149,40 @@ namespace LeodisOutbreak
                 _endPersonal.text = SessionPresentation.PersonalResult(view, caughtAt);
             }
 
+            string bestZombie = string.Empty;
+            string lastSurvivor = string.Empty;
+            List<string> awards = SessionPresentation.AwardLines(view);
+            for (int i = 0; i < awards.Count; i++)
+            {
+                if (awards[i].StartsWith("Best zombie:", System.StringComparison.Ordinal))
+                {
+                    bestZombie = awards[i];
+                }
+                else
+                {
+                    lastSurvivor = awards[i];
+                }
+            }
+
+            SetEndAward(_endBestZombie, bestZombie);
+            SetEndAward(_endLastSurvivor, lastSurvivor);
             RenderRoster(view);
+        }
+
+        /// <summary>
+        /// Shows a trophy only when somebody earned it, so an empty line never takes up space
+        /// between the personal result and the roster.
+        /// </summary>
+        private static void SetEndAward(Label label, string text)
+        {
+            if (label == null)
+            {
+                return;
+            }
+
+            bool show = !string.IsNullOrEmpty(text);
+            label.text = show ? text : string.Empty;
+            label.EnableInClassList("end__award--hidden", !show);
         }
 
         /// <summary>

@@ -1022,6 +1022,62 @@ export class Session {
       },
       players,
       events,
+      awards: this._awards(),
+    };
+  }
+
+  /**
+   * End-of-hunt trophies, computed from the server's own records so every client shows the
+   * same winners. Names are empty until the session has ended.
+   */
+  _awards() {
+    const empty = { bestZombie: "", bestZombieCaptures: 0, lastSurvivor: "", survivors: "" };
+    if (this.phase !== PHASE.Ended) {
+      return empty;
+    }
+
+    const players = [...this.players.values()];
+    let best = null;
+    for (const player of players) {
+      if (player.capturesMade <= 0) continue;
+      if (
+        best === null ||
+        player.capturesMade > best.capturesMade ||
+        (player.capturesMade === best.capturesMade &&
+          (player.name.localeCompare(best.name) < 0 ||
+            (player.name === best.name && player.id < best.id)))
+      ) {
+        best = player;
+      }
+    }
+
+    // A converted runner is now a hunter, but capturedAt still records that they started
+    // the hunt as a runner. That makes it possible to name the final runner to fall.
+    let lastOut = null;
+    let lastOutAt = -1;
+    for (const player of players) {
+      const startedAsRunner =
+        player.state === PLAYER_STATE.Converted || player.role === ROLE.Runner;
+      if (!startedAsRunner) continue;
+      const leftAt = Math.max(player.capturedAt, player.outAt);
+      if (leftAt <= 0) continue;
+      if (leftAt > lastOutAt || (leftAt === lastOutAt && lastOut && player.name.localeCompare(lastOut.name) < 0)) {
+        lastOut = player;
+        lastOutAt = leftAt;
+      }
+    }
+
+    const survivors = players
+      .filter((player) => player.role === ROLE.Runner && player.state === PLAYER_STATE.Active)
+      .map((player) => player.name)
+      .sort((a, b) => a.localeCompare(b));
+
+    return {
+      bestZombie: best ? best.name : "",
+      bestZombieCaptures: best ? best.capturesMade : 0,
+      lastSurvivor:
+        this.outcome === OUTCOME.AllRunnersCaptured && lastOut ? lastOut.name : "",
+      survivors: this.outcome === OUTCOME.RunnersSurvived ? survivors.join(", ") : "",
     };
   }
 

@@ -13,6 +13,7 @@ import { toLocalMetres as serverToLocalMetres } from "../src/geo.js";
 import { createHandler } from "../src/http.js";
 import { SessionStore } from "../src/store.js";
 import {
+  awardLines,
   describePosition,
   formatClock,
   invitedCode,
@@ -157,6 +158,29 @@ test("a live position outranks a stale GPS note", () => {
     positionCaption({ you: null, gpsNote: "", secondsUntilNextReveal: 0.4 }),
     "Next reveal in 1" + nbsp + "s."
   );
+});
+
+test("award lines name the winners without inventing an empty trophy", () => {
+  assert.deepEqual(
+    awardLines({
+      bestZombie: "Ahmad",
+      bestZombieCaptures: 3,
+      lastSurvivor: "Sara",
+      survivors: "",
+    }),
+    ["Best zombie: Ahmad (3 catches)", "Last survivor: Sara"]
+  );
+  assert.deepEqual(
+    awardLines({
+      bestZombie: "Tom",
+      bestZombieCaptures: 1,
+      lastSurvivor: "",
+      survivors: "Ahmad, Sara",
+    }),
+    ["Best zombie: Tom (1 catch)", "Survivors: Ahmad, Sara"]
+  );
+  assert.deepEqual(awardLines({}), []);
+  assert.deepEqual(awardLines(null), []);
 });
 
 test("counts are pluralised for the end screen", () => {

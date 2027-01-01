@@ -221,6 +221,8 @@
                 <ui:Label name="end-result" text="Hunters win" class="title title--small" />
                 <ui:Label name="end-summary" text="" class="subtitle" />
                 <ui:Label name="end-personal" text="" class="end__personal" />
+                <ui:Label name="end-best-zombie" text="" class="end__award end__award--hidden" />
+                <ui:Label name="end-last-survivor" text="" class="end__award end__award--hidden" />
             </ui:VisualElement>
             <ui:ScrollView name="end-roster" class="end-roster" />
             <ui:VisualElement class="home__bottom">

@@ -488,6 +488,31 @@
     flex-grow: 1;
 }
 
+.radar__controls {
+    position: absolute;
+    right: 14px;
+    top: 28%;
+    flex-direction: column;
+}
+
+.radar__control {
+    width: 64px;
+    height: 64px;
+    margin-bottom: 10px;
+    padding: 0;
+    font-size: 26px;
+    color: var(--color-text);
+    background-color: rgba(7, 12, 19, 0.82);
+    border-width: 1px;
+    border-color: var(--color-line);
+    border-radius: 14px;
+    -unity-text-align: middle-center;
+}
+
+.radar__control:active {
+    background-color: rgba(200, 16, 46, 0.72);
+}
+
 .stats {
     flex-direction: row;
     justify-content: space-between;
@@ -873,6 +898,22 @@
     white-space: normal;
     max-width: 920px;
     margin-top: 18px;
+}
+
+.end__award {
+    font-size: 26px;
+    color: var(--color-runner);
+    white-space: normal;
+    max-width: 920px;
+    margin-top: 10px;
+    padding: 10px 16px;
+    border-left-width: 4px;
+    border-left-color: var(--color-runner);
+    background-color: rgba(253, 199, 64, 0.08);
+}
+
+.end__award--hidden {
+    display: none;
 }
 
 .end__note {

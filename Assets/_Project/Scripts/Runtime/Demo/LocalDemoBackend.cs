@@ -24,6 +24,8 @@ namespace LeodisOutbreak.Demo
             public PlayerRole Role;
             public bool IsLocal;
             public bool Captured;
+            public float CapturedAt;
+            public int CapturesMade;
             public Vector2 TruePosition;
             public float Heading;          // radians
             public float SpeedMetresPerSecond;
@@ -102,6 +104,10 @@ namespace LeodisOutbreak.Demo
             _view.Phase = SessionPhase.Running;
             _view.Outcome = SessionOutcome.Undecided;
             _view.RevealsPublished = 0;
+            _view.BestZombieName = string.Empty;
+            _view.BestZombieCaptures = 0;
+            _view.LastSurvivorName = string.Empty;
+            _view.SurvivorNames = string.Empty;
             _view.AreaHalfExtentMetres = half;
             _view.AreaCentreLatitude = DemoAreaLatitude;
             _view.AreaCentreLongitude = DemoAreaLongitude;
@@ -145,6 +151,10 @@ namespace LeodisOutbreak.Demo
             _view.RemainingSeconds = 0f;
             _view.SecondsUntilNextReveal = 0f;
             _view.RevealsPublished = 0;
+            _view.BestZombieName = string.Empty;
+            _view.BestZombieCaptures = 0;
+            _view.LastSurvivorName = string.Empty;
+            _view.SurvivorNames = string.Empty;
             _view.Players.Clear();
             _view.RecentEvents.Clear();
             RaiseViewChanged();
@@ -301,6 +311,8 @@ namespace LeodisOutbreak.Demo
                     {
                         // Rule from the brief: captured runners become hunters.
                         runner.Captured = true;
+                        runner.CapturedAt = _elapsed;
+                        hunter.CapturesMade++;
                         runner.Role = PlayerRole.Hunter;
                         runner.HasReveal = false;
                         runner.SpeedMetresPerSecond = Lerp(2.0f, 2.6f, NextFloat());
@@ -343,10 +355,66 @@ namespace LeodisOutbreak.Demo
             PushEvent("Reveal " + _view.RevealsPublished + ": " + revealed + " runner position(s) published.");
         }
 
+        private void ApplyAwards(SessionOutcome outcome)
+        {
+            SimPlayer best = null;
+            for (int i = 0; i < _players.Count; i++)
+            {
+                SimPlayer player = _players[i];
+                if (player.CapturesMade <= 0)
+                {
+                    continue;
+                }
+
+                if (best == null || player.CapturesMade > best.CapturesMade ||
+                    (player.CapturesMade == best.CapturesMade &&
+                     string.CompareOrdinal(player.Name, best.Name) < 0))
+                {
+                    best = player;
+                }
+            }
+
+            SimPlayer lastOut = null;
+            for (int i = 0; i < _players.Count; i++)
+            {
+                SimPlayer player = _players[i];
+                if (!player.Captured)
+                {
+                    continue;
+                }
+
+                if (lastOut == null || player.CapturedAt > lastOut.CapturedAt ||
+                    (Mathf.Approximately(player.CapturedAt, lastOut.CapturedAt) &&
+                     string.CompareOrdinal(player.Name, lastOut.Name) < 0))
+                {
+                    lastOut = player;
+                }
+            }
+
+            List<string> survivors = new List<string>();
+            for (int i = 0; i < _players.Count; i++)
+            {
+                if (_players[i].Role == PlayerRole.Runner && !_players[i].Captured)
+                {
+                    survivors.Add(_players[i].Name);
+                }
+            }
+
+            survivors.Sort(StringComparer.Ordinal);
+
+            _view.BestZombieName = best != null ? best.Name : string.Empty;
+            _view.BestZombieCaptures = best != null ? best.CapturesMade : 0;
+            _view.LastSurvivorName =
+                outcome == SessionOutcome.AllRunnersCaptured && lastOut != null ? lastOut.Name : string.Empty;
+            _view.SurvivorNames =
+                outcome == SessionOutcome.RunnersSurvived ? string.Join(", ", survivors) : string.Empty;
+        }
+
         private void FinishSession(SessionOutcome outcome, string message)
         {
             _view.Phase = SessionPhase.Ended;
             _view.Outcome = outcome;
+            ApplyAwards(outcome);
             PushEvent(message);
             RebuildView();
             RaiseViewChanged();

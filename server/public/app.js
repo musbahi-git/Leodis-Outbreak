@@ -6,6 +6,7 @@ import {
   roleLabel,
   phaseLabel,
   outcomeLabel,
+  awardLines,
   summarisePlayers,
   positionCaption,
   normaliseCode,
@@ -55,6 +56,7 @@ const els = {
   endButton: $("end"),
   endResult: $("end-result"),
   endSummary: $("end-summary"),
+  endAwards: $("end-awards"),
   back: $("back"),
   adminOpen: $("admin-open"),
   adminLogin: $("screen-admin-login"),
@@ -1008,6 +1010,16 @@ function renderEnd(snapshot) {
     " still free, " +
     countLabel(snapshot.revealsPublished, "reveal") +
     ".";
+
+  const lines = awardLines(snapshot.awards);
+  els.endAwards.replaceChildren(
+    ...lines.map((line) => {
+      const item = document.createElement("li");
+      item.textContent = line;
+      return item;
+    })
+  );
+  els.endAwards.classList.toggle("hidden", lines.length === 0);
 }
 
 // ------------------------------------------------------------------ wiring

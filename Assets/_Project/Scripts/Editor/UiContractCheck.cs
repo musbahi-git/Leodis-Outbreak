@@ -98,6 +98,8 @@ namespace LeodisOutbreak.EditorTools
             new Entry("end-result", typeof(Label)),
             new Entry("end-summary", typeof(Label)),
             new Entry("end-personal", typeof(Label)),
+            new Entry("end-best-zombie", typeof(Label)),
+            new Entry("end-last-survivor", typeof(Label)),
             new Entry("end-roster", typeof(ScrollView)),
             new Entry("end-play-again", typeof(Button)),
             new Entry("end-note", typeof(Label)),

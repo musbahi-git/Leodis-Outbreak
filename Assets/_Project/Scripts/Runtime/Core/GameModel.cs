@@ -76,6 +76,18 @@ namespace LeodisOutbreak.Core
 
         public int RevealsPublished;
 
+        /// <summary>Player who caught the most runners, empty until a hunt has ended.</summary>
+        public string BestZombieName = string.Empty;
+
+        /// <summary>Number of runners caught by <see cref="BestZombieName"/>.</summary>
+        public int BestZombieCaptures;
+
+        /// <summary>The final runner caught when every runner was captured.</summary>
+        public string LastSurvivorName = string.Empty;
+
+        /// <summary>Comma-separated runners still free when time ran out.</summary>
+        public string SurvivorNames = string.Empty;
+
         /// <summary>Half extent of the square play area in metres, centred on the origin.</summary>
         public float AreaHalfExtentMetres;
 

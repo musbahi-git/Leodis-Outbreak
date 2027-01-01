@@ -380,6 +380,10 @@ namespace LeodisOutbreak.Net
             _view.RemainingSeconds = 0f;
             _view.SecondsUntilNextReveal = 0f;
             _view.RevealsPublished = 0;
+            _view.BestZombieName = string.Empty;
+            _view.BestZombieCaptures = 0;
+            _view.LastSurvivorName = string.Empty;
+            _view.SurvivorNames = string.Empty;
             _view.Players.Clear();
             _view.RecentEvents.Clear();
             RaiseViewChanged();
@@ -606,6 +610,10 @@ namespace LeodisOutbreak.Net
             _view.RemainingSeconds = snapshot.remainingSeconds;
             _view.SecondsUntilNextReveal = snapshot.secondsUntilNextReveal;
             _view.RevealsPublished = snapshot.revealsPublished;
+            _view.BestZombieName = snapshot.awards != null ? snapshot.awards.bestZombie ?? string.Empty : string.Empty;
+            _view.BestZombieCaptures = snapshot.awards != null ? snapshot.awards.bestZombieCaptures : 0;
+            _view.LastSurvivorName = snapshot.awards != null ? snapshot.awards.lastSurvivor ?? string.Empty : string.Empty;
+            _view.SurvivorNames = snapshot.awards != null ? snapshot.awards.survivors ?? string.Empty : string.Empty;
             _view.AreaHalfExtentMetres = snapshot.area != null ? snapshot.area.radiusMetres : 250f;
             _view.AreaCentreLatitude = snapshot.area != null ? snapshot.area.centerLat : 0d;
             _view.AreaCentreLongitude = snapshot.area != null ? snapshot.area.centerLon : 0d;

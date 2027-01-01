@@ -75,6 +75,28 @@ export function positionCaption({ you, gpsNote, secondsUntilNextReveal }) {
   return parts.join(" ");
 }
 
+/**
+ * Trophy lines for the results screen. The server decides the winners; this only formats
+ * them, and leaves out a trophy nobody earned rather than printing an empty name.
+ */
+export function awardLines(awards) {
+  const lines = [];
+  if (!awards) return lines;
+
+  if (awards.bestZombie) {
+    const captures = Math.max(0, Math.round(awards.bestZombieCaptures || 0));
+    lines.push(
+      "Best zombie: " + awards.bestZombie + " (" + countLabel(captures, "catch", "catches") + ")"
+    );
+  }
+  if (awards.lastSurvivor) {
+    lines.push("Last survivor: " + awards.lastSurvivor);
+  } else if (awards.survivors) {
+    lines.push("Survivors: " + awards.survivors);
+  }
+  return lines;
+}
+
 /** Counts non-eliminated players by role, for the lobby and HUD. */
 export function summarisePlayers(players) {
   const summary = { runners: 0, hunters: 0, out: 0, total: 0 };

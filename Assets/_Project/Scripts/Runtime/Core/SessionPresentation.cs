@@ -225,6 +225,37 @@ namespace LeodisOutbreak.Core
         }
 
         /// <summary>
+        /// End-of-hunt trophy lines, in the order the results screen shows them. A trophy with
+        /// no winner is omitted rather than rendered with a blank name.
+        /// </summary>
+        public static List<string> AwardLines(SessionView view)
+        {
+            List<string> lines = new List<string>();
+            if (view == null)
+            {
+                return lines;
+            }
+
+            if (!string.IsNullOrEmpty(view.BestZombieName))
+            {
+                int captures = Math.Max(0, view.BestZombieCaptures);
+                string catches = captures == 1 ? "1 catch" : captures + " catches";
+                lines.Add("Best zombie: " + view.BestZombieName + " (" + catches + ")");
+            }
+
+            if (!string.IsNullOrEmpty(view.LastSurvivorName))
+            {
+                lines.Add("Last survivor: " + view.LastSurvivorName);
+            }
+            else if (!string.IsNullOrEmpty(view.SurvivorNames))
+            {
+                lines.Add("Survivors: " + view.SurvivorNames);
+            }
+
+            return lines;
+        }
+
+        /// <summary>
         /// A short, plain-text result a player can paste into a group chat. It stays free of
         /// markup so it reads correctly wherever it lands.
         /// </summary>
@@ -244,10 +275,18 @@ namespace LeodisOutbreak.Core
                 }
             }
 
-            return "Leodis: Outbreak - " + OutcomeHeadline(view.Outcome) + "\n" +
+            string summary = "Leodis: Outbreak - " + OutcomeHeadline(view.Outcome) + "\n" +
                 Clock(view.ElapsedSeconds) + " played, " + captured + " caught, " +
                 view.CountRole(PlayerRole.Runner) + " still free, " +
                 view.RevealsPublished + " reveals";
+
+            List<string> awards = AwardLines(view);
+            for (int i = 0; i < awards.Count; i++)
+            {
+                summary += "\n" + awards[i];
+            }
+
+            return summary;
         }
 
         private static string Clock(float seconds)

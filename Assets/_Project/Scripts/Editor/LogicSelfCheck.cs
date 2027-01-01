@@ -78,6 +78,7 @@ namespace LeodisOutbreak.EditorTools
             CheckGeoMath();
             CheckLeedsMapData();
             CheckLeedsMapProjection();
+            CheckMapViewport();
             CheckLeedsMapLabels();
             CheckAreaCentre();
             CheckPositionFilter();
@@ -342,6 +343,36 @@ namespace LeodisOutbreak.EditorTools
 
             Record(routeInside, "the whole surveyed route projects inside the panel", "a projected route point left the panel");
             Equal(0f, LeedsMapProjection.Scale(new Rect(0f, 0f, 0f, 0f), padding), "a collapsed panel has no map scale");
+        }
+
+        private static void CheckMapViewport()
+        {
+            Equal(MapViewport.MinZoom, MapViewport.ClampZoom(0.2f), "zoom cannot go below the whole-city view");
+            Equal(MapViewport.MaxZoom, MapViewport.ClampZoom(50f), "zoom is capped before detail breaks down");
+            Equal(MapViewport.MinZoom, MapViewport.ClampZoom(float.NaN), "a broken zoom falls back to the whole city");
+
+            var rect = new Rect(0f, 0f, 1000f, 800f);
+            Vector2 fixedPan = MapViewport.ClampPan(rect, 1f, new Vector2(500f, 500f));
+            Equal(0f, fixedPan.x, "the whole city cannot be panned sideways");
+            Equal(0f, fixedPan.y, "the whole city cannot be panned vertically");
+
+            Vector2 clamped = MapViewport.ClampPan(rect, 2f, new Vector2(900f, -900f));
+            Equal(500f, clamped.x, "panning stops at the scaled right edge");
+            Equal(-400f, clamped.y, "panning stops at the scaled bottom edge");
+
+            Vector2 centred = MapViewport.PanForZoom(rect, Vector2.zero, 1f, 2f, rect.center);
+            Equal(0f, centred.x, "zooming on the centre does not drift sideways");
+            Equal(0f, centred.y, "zooming on the centre does not drift vertically");
+
+            Vector2 held = MapViewport.PanForZoom(rect, new Vector2(100f, 0f), 2f, 4f, rect.center);
+            Equal(200f, held.x, "pan scales with a centre zoom so the same place stays under it");
+
+            Vector2 edge = MapViewport.PanForZoom(rect, Vector2.zero, 1f, 2f, new Vector2(rect.xMax, rect.center.y));
+            Equal(-500f, edge.x, "zooming on the right edge pulls that edge towards the centre");
+
+            Vector2 empty = MapViewport.ClampPan(new Rect(0f, 0f, 0f, 0f), 4f, new Vector2(20f, 20f));
+            Equal(0f, empty.x, "a collapsed map never keeps a pan offset");
+            Equal(0f, empty.y, "a collapsed map has no vertical pan");
         }
 
         private static void CheckLeedsMapLabels()
@@ -903,12 +934,29 @@ namespace LeodisOutbreak.EditorTools
             Equal("You survived the hunt.", SessionPresentation.PersonalResult(survived, string.Empty), "a surviving runner is told so");
             Contains("Leodis: Outbreak - Runners survive", SessionPresentation.ShareSummary(survived), "the shared summary leads with the outcome");
             Contains("05:05 played, 1 caught, 2 still free, 7 reveals", SessionPresentation.ShareSummary(survived), "the shared summary carries the numbers");
+            survived.BestZombieName = "Bob";
+            survived.BestZombieCaptures = 2;
+            survived.SurvivorNames = "Amy, Me";
+            List<string> survivorAwards = SessionPresentation.AwardLines(survived);
+            Equal(2, survivorAwards.Count, "a hunt with a top zombie and survivors has two trophy lines");
+            Equal("Best zombie: Bob (2 catches)", survivorAwards[0], "the best zombie line counts catches");
+            Equal("Survivors: Amy, Me", survivorAwards[1], "the survivor line names everyone still free");
+            Contains("Best zombie: Bob (2 catches)", SessionPresentation.ShareSummary(survived), "the shared summary includes trophies");
 
             var caught = RunningView(PlayerRole.Runner, true, true);
             caught.Phase = SessionPhase.Ended;
             caught.Outcome = SessionOutcome.AllRunnersCaptured;
             Equal("You were caught at 03:12 and joined the hunt.", SessionPresentation.PersonalResult(caught, "03:12"), "a caught player is told when it happened");
             Equal("You were caught and joined the hunt.", SessionPresentation.PersonalResult(caught, string.Empty), "a catch with no known time does not invent one");
+            caught.BestZombieName = "Bob";
+            caught.BestZombieCaptures = 1;
+            caught.LastSurvivorName = "Me";
+            List<string> captureAwards = SessionPresentation.AwardLines(caught);
+            Equal(2, captureAwards.Count, "a final catch gets both trophy lines");
+            Equal("Best zombie: Bob (1 catch)", captureAwards[0], "one catch is singular");
+            Equal("Last survivor: Me", captureAwards[1], "the last runner caught is named");
+            Equal(0, SessionPresentation.AwardLines(null).Count, "no session means no trophies");
+            Equal(0, SessionPresentation.AwardLines(new SessionView()).Count, "blank awards are not printed");
 
             var hunter = RunningView(PlayerRole.Hunter, false, true);
             hunter.Phase = SessionPhase.Ended;

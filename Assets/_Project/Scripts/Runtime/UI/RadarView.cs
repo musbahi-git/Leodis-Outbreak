@@ -40,6 +40,8 @@ namespace LeodisOutbreak.UI
         private readonly List<Vector2> _landmarkAnchors = new List<Vector2>();
         private readonly List<Rect> _landmarkBoxes = new List<Rect>();
         private readonly Label _caption;
+        private readonly VisualElement _controls;
+        private readonly Dictionary<int, Vector2> _pointers = new Dictionary<int, Vector2>();
 
         private float _elapsed;
         private float _revealInterval = 20f;
@@ -47,6 +49,14 @@ namespace LeodisOutbreak.UI
         private double _areaLatitude;
         private double _areaLongitude;
         private float _areaRadiusMetres;
+        private float _zoom = MapViewport.MinZoom;
+        private Vector2 _pan;
+        private bool _dragging;
+        private Vector2 _dragStart;
+        private Vector2 _panAtDragStart;
+        private float _pinchStartDistance;
+        private float _pinchStartZoom;
+        private Vector2 _pinchStartPan;
 
         public RadarView()
         {
@@ -88,6 +98,14 @@ namespace LeodisOutbreak.UI
             _caption.style.color = CaptionColor;
             Add(_caption);
 
+            _controls = new VisualElement();
+            _controls.AddToClassList("radar__controls");
+            _controls.pickingMode = PickingMode.Position;
+            _controls.Add(MapButton("+", "Zoom in", () => ZoomBy(1.4f)));
+            _controls.Add(MapButton("−", "Zoom out", () => ZoomBy(1f / 1.4f)));
+            _controls.Add(MapButton("Fit", "Show the whole city", ResetViewport));
+            Add(_controls);
+
             var attribution = new Label("© OPENSTREETMAP CONTRIBUTORS");
             attribution.pickingMode = PickingMode.Ignore;
             attribution.style.position = Position.Absolute;
@@ -98,6 +116,17 @@ namespace LeodisOutbreak.UI
             Add(attribution);
 
             RegisterCallback<GeometryChangedEvent>(OnGeometryChanged);
+            RegisterCallback<PointerDownEvent>(OnPointerDown);
+            RegisterCallback<PointerMoveEvent>(OnPointerMove);
+            RegisterCallback<PointerUpEvent>(OnPointerUp);
+            RegisterCallback<WheelEvent>(OnWheel);
+        }
+
+        private static Button MapButton(string text, string tooltip, System.Action onClick)
+        {
+            var button = new Button(onClick) { text = text, tooltip = tooltip };
+            button.AddToClassList("radar__control");
+            return button;
         }
 
         public void SetView(SessionView view, float revealIntervalSeconds)
@@ -115,13 +144,186 @@ namespace LeodisOutbreak.UI
             }
 
             _revealInterval = Mathf.Max(1f, revealIntervalSeconds);
-            _caption.text = _hasArea ? "LEEDS / VECTOR MAP" : "LEEDS / VECTOR MAP · NO PLAY AREA";
+            RefreshCaption();
             MarkDirtyRepaint();
         }
 
         private void OnGeometryChanged(GeometryChangedEvent change)
         {
+            _pan = MapViewport.ClampPan(contentRect, _zoom, _pan);
             LayoutLandmarkLabels();
+        }
+
+        private void OnPointerDown(PointerDownEvent evt)
+        {
+            if (evt.target != this)
+            {
+                return;
+            }
+
+            Vector2 at = ToVector2(evt.localPosition);
+            _pointers[evt.pointerId] = at;
+            this.CapturePointer(evt.pointerId);
+
+            if (_pointers.Count >= 2)
+            {
+                _dragging = false;
+                BeginPinch();
+                return;
+            }
+
+            _dragging = true;
+            _dragStart = at;
+            _panAtDragStart = _pan;
+            evt.StopPropagation();
+        }
+
+        private void OnPointerMove(PointerMoveEvent evt)
+        {
+            if (!_pointers.ContainsKey(evt.pointerId))
+            {
+                return;
+            }
+
+            Vector2 at = ToVector2(evt.localPosition);
+            _pointers[evt.pointerId] = at;
+
+            if (_pointers.Count >= 2)
+            {
+                UpdatePinch();
+                return;
+            }
+
+            if (_dragging)
+            {
+                _pan = MapViewport.ClampPan(contentRect, _zoom, _panAtDragStart + at - _dragStart);
+                AfterViewportChanged();
+            }
+        }
+
+        private void OnPointerUp(PointerUpEvent evt)
+        {
+            if (_pointers.Remove(evt.pointerId))
+            {
+                this.ReleasePointer(evt.pointerId);
+            }
+
+            _dragging = false;
+            if (_pointers.Count >= 2)
+            {
+                BeginPinch();
+            }
+            else
+            {
+                _pinchStartDistance = 0f;
+            }
+        }
+
+        private void OnWheel(WheelEvent evt)
+        {
+            float factor = evt.delta.y > 0f ? 1.15f : 1f / 1.15f;
+            ZoomBy(factor);
+            evt.StopPropagation();
+        }
+
+        private void BeginPinch()
+        {
+            if (!TryPinchSpan(out float distance, out _))
+            {
+                return;
+            }
+
+            _pinchStartDistance = Mathf.Max(1f, distance);
+            _pinchStartZoom = _zoom;
+            _pinchStartPan = _pan;
+        }
+
+        private void UpdatePinch()
+        {
+            if (_pinchStartDistance <= 0f || !TryPinchSpan(out float distance, out Vector2 focus))
+            {
+                return;
+            }
+
+            float target = MapViewport.ClampZoom(
+                _pinchStartZoom * Mathf.Max(1f, distance) / _pinchStartDistance);
+            _pan = MapViewport.PanForZoom(contentRect, _pinchStartPan, _pinchStartZoom, target, focus);
+            _zoom = target;
+            AfterViewportChanged();
+        }
+
+        private bool TryPinchSpan(out float distance, out Vector2 focus)
+        {
+            distance = 0f;
+            focus = contentRect.center;
+            if (_pointers.Count < 2)
+            {
+                return false;
+            }
+
+            bool first = true;
+            Vector2 a = Vector2.zero;
+            Vector2 b = Vector2.zero;
+            foreach (KeyValuePair<int, Vector2> pointer in _pointers)
+            {
+                if (first)
+                {
+                    a = pointer.Value;
+                    first = false;
+                }
+                else
+                {
+                    b = pointer.Value;
+                    break;
+                }
+            }
+
+            distance = Vector2.Distance(a, b);
+            focus = (a + b) * 0.5f;
+            return true;
+        }
+
+        private void ZoomBy(float factor)
+        {
+            if (contentRect.width <= 0f || contentRect.height <= 0f)
+            {
+                return;
+            }
+
+            float target = MapViewport.ClampZoom(_zoom * factor);
+            _pan = MapViewport.PanForZoom(contentRect, _pan, _zoom, target, contentRect.center);
+            _zoom = target;
+            AfterViewportChanged();
+        }
+
+        private void ResetViewport()
+        {
+            _zoom = MapViewport.MinZoom;
+            _pan = Vector2.zero;
+            AfterViewportChanged();
+        }
+
+        private void AfterViewportChanged()
+        {
+            RefreshCaption();
+            LayoutLandmarkLabels();
+            MarkDirtyRepaint();
+        }
+
+        private void RefreshCaption()
+        {
+            string text = _hasArea ? "LEEDS / VECTOR MAP" : "LEEDS / VECTOR MAP · NO PLAY AREA";
+            if (_zoom > 1.01f)
+            {
+                text += " · " + _zoom.ToString("0.0") + "x";
+            }
+
+            _caption.text = text;
+        }
+
+        private static Vector2 ToVector2(Vector3 value)
+        {
+            return new Vector2(value.x, value.y);
         }
 
         private void LayoutLandmarkLabels()
@@ -144,8 +346,7 @@ namespace LeodisOutbreak.UI
             for (int i = 0; i < LeedsMapData.Landmarks.Length; i++)
             {
                 LeedsLandmark landmark = LeedsMapData.Landmarks[i];
-                _landmarkAnchors.Add(LeedsMapProjection.ProjectAtScale(
-                    landmark.Latitude, landmark.Longitude, rect, scale));
+                _landmarkAnchors.Add(MapPoint(landmark.Latitude, landmark.Longitude, rect, scale));
             }
 
             var labelBounds = new Rect(
@@ -192,9 +393,9 @@ namespace LeodisOutbreak.UI
 
             Painter2D painter = context.painter2D;
             Vector2 areaCentre = _hasArea
-                ? LeedsMapProjection.ProjectAtScale(_areaLatitude, _areaLongitude, rect, scale)
-                : rect.center;
-            float areaRadius = _hasArea ? _areaRadiusMetres * scale : 0f;
+                ? MapPoint(_areaLatitude, _areaLongitude, rect, scale)
+                : TransformPoint(rect.center, rect);
+            float areaRadius = _hasArea ? _areaRadiusMetres * scale * _zoom : 0f;
 
             if (_hasArea)
             {
@@ -233,7 +434,7 @@ namespace LeodisOutbreak.UI
             }
         }
 
-        private static void DrawRoute(Painter2D painter, Rect rect, float scale)
+        private void DrawRoute(Painter2D painter, Rect rect, float scale)
         {
             double[] route = LeedsMapData.RouteLongitudeLatitude;
             if (route == null || route.Length < 4)
@@ -252,23 +453,23 @@ namespace LeodisOutbreak.UI
             painter.Stroke();
         }
 
-        private static void TraceRoute(Painter2D painter, Rect rect, float scale, double[] route)
+        private void TraceRoute(Painter2D painter, Rect rect, float scale, double[] route)
         {
             painter.BeginPath();
-            Vector2 first = LeedsMapProjection.ProjectAtScale(route[1], route[0], rect, scale);
+            Vector2 first = MapPoint(route[1], route[0], rect, scale);
             painter.MoveTo(first);
             for (int i = 2; i + 1 < route.Length; i += 2)
             {
-                painter.LineTo(LeedsMapProjection.ProjectAtScale(route[i + 1], route[i], rect, scale));
+                painter.LineTo(MapPoint(route[i + 1], route[i], rect, scale));
             }
         }
 
-        private static void DrawLandmarks(Painter2D painter, Rect rect, float scale)
+        private void DrawLandmarks(Painter2D painter, Rect rect, float scale)
         {
             for (int i = 0; i < LeedsMapData.Landmarks.Length; i++)
             {
                 LeedsLandmark landmark = LeedsMapData.Landmarks[i];
-                Vector2 at = LeedsMapProjection.ProjectAtScale(landmark.Latitude, landmark.Longitude, rect, scale);
+                Vector2 at = MapPoint(landmark.Latitude, landmark.Longitude, rect, scale);
                 if (!Inside(rect, at, 8f))
                 {
                     continue;
@@ -296,7 +497,8 @@ namespace LeodisOutbreak.UI
                 return;
             }
 
-            Vector2 pos = areaCentre + new Vector2(player.KnownPosition.x * scale, -player.KnownPosition.y * scale);
+            Vector2 pos = areaCentre +
+                new Vector2(player.KnownPosition.x * scale * _zoom, -player.KnownPosition.y * scale * _zoom);
             if (!Inside(rect, pos, 30f))
             {
                 return;
@@ -338,6 +540,17 @@ namespace LeodisOutbreak.UI
             painter.LineTo(pos + new Vector2(-radius, 0f));
             painter.ClosePath();
             painter.Fill();
+        }
+
+        private Vector2 MapPoint(double latitude, double longitude, Rect rect, float scale)
+        {
+            return TransformPoint(
+                LeedsMapProjection.ProjectAtScale(latitude, longitude, rect, scale), rect);
+        }
+
+        private Vector2 TransformPoint(Vector2 point, Rect rect)
+        {
+            return rect.center + (point - rect.center) * _zoom + _pan;
         }
 
         private static bool Inside(Rect rect, Vector2 point, float margin)

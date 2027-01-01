@@ -341,6 +341,50 @@ test("capturing every runner ends the session", () => {
   assert.equal(session.outcome, OUTCOME.AllRunnersCaptured);
 });
 
+test("the results name the best zombie and the last runner caught", () => {
+  const session = makeSession({ areaRadiusMetres: 500 });
+  const a = session.join({ name: "Ahmad", now: T0 });
+  const b = session.join({ name: "Sara", now: T0 });
+  const c = session.join({ name: "Tom", now: T0 });
+  session.start({ now: T0, rng: () => 0 });
+
+  const hunter = [...session.players.values()].find((p) => p.role === ROLE.Hunter);
+  const runners = [a.player, b.player, c.player].filter((p) => p.role === ROLE.Runner);
+  assert.equal(runners.length, 2);
+  const [first, second] = runners;
+
+  session.updatePosition({ player: hunter, ...north(100), accuracy: 4, now: T0 + 1000 });
+  session.updatePosition({ player: first, ...north(101), accuracy: 4, now: T0 + 1000 });
+  session.updatePosition({ player: second, ...north(130), accuracy: 4, now: T0 + 1000 });
+  session.tick(T0 + 2000);
+  assert.equal(session.playerById(first.id).state, PLAYER_STATE.Converted);
+
+  session.updatePosition({ player: second, ...north(104), accuracy: 4, now: T0 + 3000 });
+  session.tick(T0 + 4000);
+  assert.equal(session.phase, PHASE.Ended);
+  assert.equal(session.outcome, OUTCOME.AllRunnersCaptured);
+
+  const snapshot = session.snapshotFor({ playerId: hunter.id, now: T0 + 4000 });
+  assert.equal(snapshot.awards.bestZombie, hunter.name);
+  assert.equal(snapshot.awards.bestZombieCaptures, 2);
+  assert.equal(snapshot.awards.lastSurvivor, second.name);
+  assert.equal(snapshot.awards.survivors, "");
+});
+
+test("a time-out names the runners still free and has no last survivor", () => {
+  const session = makeSession({ durationSeconds: 60 });
+  const { a } = joinTwo(session);
+  session.start({ now: T0, rng: () => 0 });
+  session.tick(T0 + 61000);
+
+  const runner = [...session.players.values()].find((p) => p.role === ROLE.Runner);
+  const snapshot = session.snapshotFor({ playerId: a.player.id, now: T0 + 61000 });
+  assert.equal(snapshot.awards.survivors, runner.name);
+  assert.equal(snapshot.awards.lastSurvivor, "");
+  assert.equal(snapshot.awards.bestZombie, "");
+  assert.equal(snapshot.awards.bestZombieCaptures, 0);
+});
+
 test("the organiser can end and announce", () => {
   const session = makeSession();
   joinTwo(session);

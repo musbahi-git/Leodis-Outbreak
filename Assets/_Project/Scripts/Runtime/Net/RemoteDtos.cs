@@ -121,6 +121,15 @@ namespace LeodisOutbreak.Net
     }
 
     [Serializable]
+    public sealed class AwardsDto
+    {
+        public string bestZombie;
+        public int bestZombieCaptures;
+        public string lastSurvivor;
+        public string survivors;
+    }
+
+    [Serializable]
     public sealed class SnapshotDto
     {
         public int seq;
@@ -134,6 +143,7 @@ namespace LeodisOutbreak.Net
         public AreaDto area;
         public SessionConfigDto config;
         public YouDto you;
+        public AwardsDto awards;
         public List<PlayerDto> players = new List<PlayerDto>();
         public List<EventDto> events = new List<EventDto>();
     }
