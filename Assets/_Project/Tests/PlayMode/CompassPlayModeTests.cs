@@ -94,6 +94,11 @@ namespace LeodisOutbreak.Tests
             CollectionAssert.Contains(texts, "Woodhouse Moor", "the map carries the real Woodhouse Moor landmark");
             CollectionAssert.Contains(texts, "Corn Exchange", "the map carries the real Corn Exchange landmark");
 
+            Label caption = labels.First(label => label.text == "LEEDS / VECTOR MAP");
+            Label credit = labels.First(label => label.text == "© OPENSTREETMAP CONTRIBUTORS");
+            Assert.GreaterOrEqual(caption.style.color.value.a, .6f, "the map caption is not too faint to read");
+            Assert.GreaterOrEqual(credit.style.color.value.a, .5f, "the OpenStreetMap credit stays legible");
+
             List<Label> landmarks = labels
                 .Where(label => label.text != "LEEDS / VECTOR MAP" && label.text != "© OPENSTREETMAP CONTRIBUTORS")
                 .ToList();

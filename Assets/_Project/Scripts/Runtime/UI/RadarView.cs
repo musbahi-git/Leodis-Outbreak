@@ -24,6 +24,7 @@ namespace LeodisOutbreak.UI
         private static readonly Color RouteColor = new Color(.86f,.78f,.61f,.92f);
         private static readonly Color LabelColor = new Color(.90f,.93f,.97f,.96f);
         private static readonly Color LabelBackground = new Color(.03f,.06f,.10f,.74f);
+        private static readonly Color CaptionColor = new Color(.90f,.92f,.95f,.72f);
 
         private const float MapPadding = 14f;
         private const int LandmarkFontSize = 22;
@@ -84,7 +85,7 @@ namespace LeodisOutbreak.UI
             _caption.style.left = 12;
             _caption.style.top = 8;
             _caption.style.fontSize = CaptionFontSize;
-            _caption.style.color = BoundaryColor;
+            _caption.style.color = CaptionColor;
             Add(_caption);
 
             var attribution = new Label("© OPENSTREETMAP CONTRIBUTORS");
