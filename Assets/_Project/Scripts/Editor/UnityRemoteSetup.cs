@@ -60,5 +60,33 @@ namespace LeodisOutbreak.EditorTools
             Debug.Log("Leodis: entering Play Mode for Unity Remote.");
             EditorApplication.EnterPlaymode();
         }
+
+        /// <summary>
+        /// Starts a playtest from the command line so the Editor UI is never touched:
+        /// <c>Unity.exe -projectPath . -buildTarget iOS -executeMethod
+        /// LeodisOutbreak.EditorTools.UnityRemoteSetup.StartPlaytestFromCommandLine</c>.
+        /// <para>
+        /// Unity runs the execute method while the project is still importing, and entering Play
+        /// Mode at that moment is unreliable. The request is therefore deferred until compilation
+        /// and asset updating have both finished.
+        /// </para>
+        /// </summary>
+        public static void StartPlaytestFromCommandLine()
+        {
+            EditorApplication.CallbackFunction startWhenReady = null;
+            startWhenReady = () =>
+            {
+                if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+                {
+                    return;
+                }
+
+                EditorApplication.update -= startWhenReady;
+                Debug.Log("Leodis: command-line playtest request is now running.");
+                StartPlaytest();
+            };
+
+            EditorApplication.update += startWhenReady;
+        }
     }
 }
