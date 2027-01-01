@@ -182,6 +182,9 @@ function stopPolling() {
   if (watchId !== null && navigator.geolocation) {
     navigator.geolocation.clearWatch(watchId);
     watchId = null;
+    // The next game needs a fresh watch: the old one ended with the previous session, and a
+    // resolved permission promise must not make startGeolocation think one is still running.
+    locationRequest = null;
   }
 }
 
