@@ -358,6 +358,26 @@ test("the client scripts are served as javascript", async () => {
     /navigator\.wakeLock\.request\("screen"\)/,
     "a live hunt must ask to keep the screen awake"
   );
+  assert.match(
+    app.text,
+    /else releaseWakeLock\(\);/,
+    "leaving the live hunt must release the screen wake lock"
+  );
+  assert.match(
+    app.text,
+    /addEventListener\("visibilitychange", resumeWakeLock\)/,
+    "returning to the tab must reacquire the screen wake lock"
+  );
+  assert.match(
+    app.text,
+    /addEventListener\("pageshow", resumeWakeLock\)/,
+    "a page restored from the back-forward cache must reacquire the screen wake lock"
+  );
+  assert.match(
+    app.text,
+    /addEventListener\("focus", resumeWakeLock\)/,
+    "refocusing the game must reacquire the screen wake lock"
+  );
 
   const location = await api("/play/location.js");
   assert.equal(location.status, 200);

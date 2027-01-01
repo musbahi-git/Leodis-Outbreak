@@ -69,8 +69,8 @@ seconds, can also help the phone obtain a fresh fix.
 - Keep Safari in the foreground. iOS can suspend a backgrounded tab and pause location updates;
   this is an operating-system restriction, not a server failure.
 - During a hunt the page asks the browser to keep the screen awake where the Screen Wake Lock API
-  is available. If it is unavailable or refused, the game continues normally and the screen may
-  sleep.
+  is available, and reacquires it when the page returns or is restored from cache. If it is
+  unavailable or refused, the game continues normally and the screen may sleep.
 - If the screen locks and the GPS watch goes quiet, the client requests a fresh fix and rebuilds
   the watch when the page becomes visible again. Background play is not supported.
 - The normal Woodhouse Moor area has a 280 m radius. A tester standing outside it receives

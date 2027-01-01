@@ -1052,7 +1052,9 @@ function resumeWakeLock() {
 document.addEventListener("visibilitychange", resumeLocation);
 document.addEventListener("visibilitychange", resumeWakeLock);
 window.addEventListener("pageshow", resumeLocation);
+window.addEventListener("pageshow", resumeWakeLock);
 window.addEventListener("focus", resumeLocation);
+window.addEventListener("focus", resumeWakeLock);
 
 const invited = invitedCode(window.location.search);
 if (invited) {
