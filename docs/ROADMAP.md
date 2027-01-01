@@ -71,14 +71,14 @@ Work is paused until the Apple Developer account is available. The browser playt
 ## 5. Backend and one complete small-group loop — server and browser client done, Unity client unverified
 
 - [x] Backend chosen: authoritative Node.js service in `server/`, zero runtime dependencies.
-      Owns hidden runner coordinates, reveals, captures, boundaries and disconnects. 124 tests
+      Owns hidden runner coordinates, reveals, captures, boundaries and disconnects. 133 tests
       passing; API and deployment documented in `docs/SERVER.md`.
 - [x] `RemoteBackend : IGameBackend`, plus join/host UI on the home screen. Lobby, roles, start,
       reveals, captures, end, practice mode for a solo field test.
 - [x] Browser play client at `/play`, served by the server itself. A full loop was driven in
       Chrome: host, second player joins by code, start, real browser geolocation, end. A separate
       solo playtest was driven from a controlled Leeds location, including location-watch recovery.
-      The GitHub Actions workflow targets Node 20 and 22; the 124-test suite is run locally.
+      The GitHub Actions workflow targets Node 20 and 22; the 133-test suite is run locally.
       A host can share an invite link that prefills the code, and the code prefill was verified in
       a real browser. The native iOS share sheet has not been exercised on a physical iPhone.
 - [x] Deploy the server to a host and put the real URL in `GameConfig.DefaultServerUrl`.

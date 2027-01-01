@@ -13,7 +13,7 @@ exists.
 
 ```bash
 cd server
-node --test test/        # 124 tests
+node --test test/        # 133 tests
 node src/index.js        # listens on http://localhost:8080
 ```
 
@@ -120,15 +120,29 @@ All optional, read from the environment at start-up.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PORT` | `8080` | HTTP port. Render and most hosts inject this. |
-| `DATA_DIR` | `./data` | Where the session snapshot (`state.json`) is written every 5 s. |
+| `DATA_DIR` | `./data` | Where the checksummed snapshot (`state.json`) and its previous verified generation (`state.json.bak`) are written. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `TICK_INTERVAL_MS` | `500` | How often session timers, reveals and disconnects are evaluated. |
-| `PERSIST_INTERVAL_MS` | `5000` | How often state is flushed to disk. |
+| `PERSIST_INTERVAL_MS` | `5000` | How often a changed snapshot is flushed to disk. |
 | `SESSION_RETENTION_MINUTES` | `120` | How long an ended session stays in memory before it is swept. |
 | `ADMIN_CODE` | `LETSGO` | Passcode for the admin panel. Change this for any real event; the default is a development convenience, not a secret. |
 | `VAPID_PUBLIC_KEY` | generated | Public half of the Web Push key pair, base64url. Served to browsers by `GET /v1/push/key`. |
 | `VAPID_PRIVATE_KEY` | generated | Private half of the Web Push key pair, base64url. Never sent to a client and never logged. |
 | `VAPID_SUBJECT` | the project URL | Contact URI for the push service, either `mailto:` or an `https:` URL. |
+
+### Snapshot durability
+
+Every save writes a version 2 envelope: a SHA-256 checksum over the payload plus the payload
+itself. The file is flushed with `fsync` and moved into place with an atomic rename, and the
+previous verified snapshot is kept as `state.json.bak`. At start-up the server verifies
+`state.json` first; a truncated file, a bad checksum or an unsupported version is refused and the
+backup is tried instead. Recovery marks the store dirty so the primary is rewritten on the next
+save, and a damaged primary is never rotated over the good backup. Pre-checksum version 1
+snapshots still load and are upgraded on the next save.
+
+This protects against a crash, a partial write or local corruption. It cannot protect against a
+host that discards its filesystem: Render's free plan has no persistent disk, so a redeploy still
+ends a game in progress.
 
 Game rules (area, radius, duration, capture radius, reveal interval) are per-session and are
 clamped server-side. The defaults are Woodhouse Moor: centre `53.81083, -1.56111`, radius
@@ -383,8 +397,8 @@ docker run -p 8080:8080 -e DATA_DIR=/data -v leodis-data:/data leodis-server
 - The free instance sleeps after a period of inactivity, so the first request after a quiet
   spell takes tens of seconds. Open the URL in a browser before a play test to wake it.
 - Free instances have no persistent disk. Sessions live in memory, so a restart or redeploy
-  ends any game in progress. `DATA_DIR` is writable but ephemeral; that is fine for game state,
-  and the snapshot exists so a restart during a session can be investigated.
+  ends any game in progress. The checksummed snapshot can recover a process crash while the
+  container filesystem survives, but it cannot survive the free plan discarding that filesystem.
 - One instance only. Sessions are in memory and there is no cross-instance coordination, so do
   not scale this to multiple instances without adding a shared store.
 
@@ -395,12 +409,13 @@ cd server
 node --test test/
 ```
 
-124 tests, no dependencies to install first:
+133 tests, no dependencies to install first:
 
 | File | Covers |
 | --- | --- |
 | `test/geo.test.js` | Distance, projection and coordinate rounding |
 | `test/session.test.js` | Roles, timers, reveals, captures, boundaries, persistence, proximity alerts, the null-free snapshot |
+| `test/store.test.js` | Checksummed snapshots, backup rotation, corruption fallback, legacy upgrade, failed-save retry and no-op saves |
 | `test/api.test.js` | Every route, bearer auth, error envelopes, the status page not leaking codes |
 | `test/admin.test.js` | Passcode checking, token expiry, request throttling, admin game creation and settings |
 | `test/webclient.test.js` | Client helpers, projection parity with `src/geo.js`, static file serving, the installable app manifest and icon bytes, real map data, the solo playtest request and the exact request sequence the browser makes |

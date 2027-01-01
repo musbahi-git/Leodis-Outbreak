@@ -63,7 +63,8 @@ needs no build step. `docs/SERVER.md` is the API reference and the deployment gu
 
 - `src/session.js` — the game engine. Join, start, tag, tick, reveal, boundary eliminations,
   anti-teleport checks, per-viewer snapshots, JSON round-tripping.
-- `src/store.js` — sessions in memory, periodic atomic snapshot to `DATA_DIR/state.json`.
+- `src/store.js` — sessions in memory, periodic checksummed snapshot to `DATA_DIR/state.json`,
+  with `state.json.bak` holding the previous verified generation for corruption recovery.
 - `src/http.js` — JSON API, a small HTML status page, and the browser client at `/play`. `POST /v1/sync` is a long poll: if
   nothing has changed it holds the request for up to 25 s, so the lobby and HUD update the
   moment something happens without polling in a tight loop.
@@ -73,7 +74,7 @@ needs no build step. `docs/SERVER.md` is the API reference and the deployment gu
   (`leeds.js`, `leeds-route.js`, `leeds-map.js`) and vendored MapLibre GL JS. Served from the same
   origin as the API by an explicit allow-list, so there is no CORS layer and no separate front-end
   deployment.
-- `test/` — 124 tests covering geometry, the session engine, the HTTP API, browser location
+- `test/` — 133 tests covering geometry, the session engine, the HTTP API, browser location
   recovery, the browser client, ranging and the installable app manifest.
 - `tools/loadtest.js` — load-test players for local or deployed load checks.
 
