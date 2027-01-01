@@ -21,7 +21,7 @@ Captured runners become hunters.
 | Browser play client at `/play`, served by the game server | Working: hosted, joined, started, played and ended in a real browser |
 | Real 3D Leeds map in the browser client | Working: OpenStreetMap building extrusions, terrain, landmarks, route and compass rendered at true coordinates |
 | Server-checked admin panel | Working: passcode login, game creation, settings, start/end and admin lock |
-| Server tests in GitHub Actions (Node 20 and 22) | Workflow added; runs on Node 20 and 22 |
+| Server tests in GitHub Actions (Node 20 and 22) | Workflow added; GitHub is not starting jobs because the account is locked for a billing issue |
 | Unity online client: host/join, GPS, long-poll sync, practice mode | Written, not compiled or device-tested |
 | Android build: one-click APK menu, see `docs/ANDROID-RELEASE.md` | Ready, needs Unity with Android Build Support installed |
 | Server deployed with a public URL | Live at <https://leodis-outbreak.onrender.com> (free tier, so it sleeps when idle) |
