@@ -15,6 +15,8 @@ import { SessionStore } from "../src/store.js";
 import {
   describePosition,
   formatClock,
+  invitedCode,
+  inviteUrl,
   isCompleteCode,
   countLabel,
   mergeEventLog,
@@ -83,6 +85,22 @@ test("session codes are normalised and validated", () => {
   assert.equal(normaliseCode(null), "");
   assert.equal(isCompleteCode("abc123"), true);
   assert.equal(isCompleteCode("ABC12"), false);
+});
+
+test("invite links carry a valid session code both ways", () => {
+  assert.equal(
+    inviteUrl("https://leodis-outbreak.onrender.com", "ab-12 3c"),
+    "https://leodis-outbreak.onrender.com/play?code=AB123C"
+  );
+  assert.equal(
+    inviteUrl("http://localhost:8080/", "ABC123"),
+    "http://localhost:8080/play?code=ABC123"
+  );
+
+  assert.equal(invitedCode("?code=ab-12%203c"), "AB123C");
+  assert.equal(invitedCode("?code=ABC12"), "", "an incomplete code must not prefill");
+  assert.equal(invitedCode("?other=ABC123"), "", "only the code parameter counts");
+  assert.equal(invitedCode(""), "");
 });
 
 test("labels cover every state the client can display", () => {
@@ -243,6 +261,7 @@ test("the browser client is served at /play", async () => {
   assert.match(response.text, /Leodis: Outbreak/);
   assert.match(response.text, /\/play\/app\.js/);
   assert.match(response.text, /id="playtest"/, "the browser must expose the solo playtest");
+  assert.match(response.text, /id="lobby-share"/, "a host must be able to share an invite");
   assert.match(response.text, /id="location-status"/, "the phone must show a visible GPS status");
   assert.match(response.text, /class="map-attrib"/, "the map must carry visible data credits");
   assert.match(response.text, /https:\/\/www\.openstreetmap\.org\/copyright/);
@@ -330,6 +349,9 @@ test("the client scripts are served as javascript", async () => {
   assert.match(app.headers.get("content-type"), /javascript/);
   assert.match(app.text, /onJoin/);
   assert.match(app.text, /onPlaytest/);
+  assert.match(app.text, /navigator\.share/, "iOS must get the native share sheet when available");
+  assert.match(app.text, /navigator\.clipboard\.writeText/, "desktop must still be able to copy the link");
+  assert.match(app.text, /invitedCode\(window\.location\.search\)/, "an invite must prefill the code");
 
   const location = await api("/play/location.js");
   assert.equal(location.status, 200);

@@ -12,6 +12,8 @@ import {
   isCompleteCode,
   countLabel,
   mergeEventLog,
+  inviteUrl,
+  invitedCode,
 } from "./core.js";
 import { ADMIN_AREA_PRESETS, findAreaPreset } from "./leeds.js";
 import { createLeedsMap, compassPoint } from "./leeds-map.js";
@@ -34,6 +36,7 @@ const els = {
   locationStatus: $("location-status"),
   homeNote: $("home-note"),
   lobbyCode: $("lobby-code"),
+  lobbyShare: $("lobby-share"),
   lobbyPlayers: $("lobby-players"),
   lobbyNote: $("lobby-note"),
   start: $("start"),
@@ -798,6 +801,33 @@ function render(snapshot) {
   showScreen(els.end);
 }
 
+async function onShareInvite() {
+  const code = normaliseCode(state.code || els.lobbyCode.textContent);
+  if (!isCompleteCode(code)) return;
+
+  const url = inviteUrl(window.location.origin, code);
+  const text = "Join my Leodis: Outbreak hunt. Session code " + code + ".";
+
+  // iOS Safari exposes the native share sheet; a desktop browser without it still gets a
+  // copyable link rather than a dead button.
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: "Leodis: Outbreak", text, url });
+      setNote(els.lobbyNote, "Invite shared.");
+      return;
+    } catch (error) {
+      if (error && error.name === "AbortError") return;
+    }
+  }
+
+  try {
+    await navigator.clipboard.writeText(url);
+    setNote(els.lobbyNote, "Invite link copied. Send it to a player.");
+  } catch {
+    setNote(els.lobbyNote, url);
+  }
+}
+
 function renderLobby(snapshot) {
   els.lobbyCode.textContent = snapshot.code;
 
@@ -942,6 +972,7 @@ els.endButton.addEventListener("click", () => void onEnd());
 els.leave.addEventListener("click", () => {
   leaveSession();
 });
+els.lobbyShare.addEventListener("click", () => void onShareInvite());
 els.back.addEventListener("click", onBack);
 els.code.addEventListener("input", () => {
   els.code.value = normaliseCode(els.code.value);
@@ -965,6 +996,12 @@ els.adminCode.addEventListener("keydown", (event) => {
 document.addEventListener("visibilitychange", resumeLocation);
 window.addEventListener("pageshow", resumeLocation);
 window.addEventListener("focus", resumeLocation);
+
+const invited = invitedCode(window.location.search);
+if (invited) {
+  els.code.value = invited;
+  setNote(els.homeNote, "Invite loaded. Enter your name, then tap Join a game.");
+}
 
 renderLocationStatus();
 showScreen(els.home);

@@ -17,12 +17,13 @@ Captured runners become hunters.
 | Unity project, Git, GitHub, Build Automation linked | Done |
 | Bootstrap screen (title, `Ready` → `Started`) | Done, rebuilt on UI Toolkit |
 | On-device Unity demo mode with synthetic players, reveals, captures, real Leeds vector map | Implemented and covered by editor checks, awaiting device test |
-| Authoritative game server (104 tests, 300-player local load test) | Done, live on Render's free tier; 100 players pass a deployed load test, 250 need a larger instance |
+| Authoritative game server (105 tests, 300-player local load test) | Done, live on Render's free tier; 100 players pass a deployed load test, 250 need a larger instance |
 | Browser play client at `/play`, served by the game server | Working: hosted, joined, ran a solo playtest, played and ended in a real browser |
+| Shareable invite links | Code prefill verified in a real browser; native share sheet not yet exercised on an iPhone |
 | Installable iPhone Home Screen app (web app, not a native binary) | Manifest, full-screen metadata and icons served and tested; physical iPhone install not yet observed |
 | Real 3D Leeds map in the browser client | Working: OpenStreetMap building extrusions, terrain, landmarks, route and compass rendered at true coordinates |
 | Server-checked admin panel | Working: passcode login, game creation, settings, start/end and admin lock |
-| Server tests in GitHub Actions (Node 20 and 22) | Workflow provided; the verified run is local `npm test` (104 passing) |
+| Server tests in GitHub Actions (Node 20 and 22) | Workflow provided; the verified run is local `npm test` (105 passing) |
 | Unity online client: host/join, GPS, long-poll sync, practice mode | Written, compiled and covered by editor checks; not device-tested |
 | Android build: one-click APK menu, see `docs/ANDROID-RELEASE.md` | Built locally: arm64 debug APK, package and signature checked; not installed or launched |
 | Server deployed with a public URL | Live at <https://leodis-outbreak.onrender.com> (free tier, so it sleeps when idle) |
@@ -115,7 +116,7 @@ docs/                           architecture, server API, roadmap, decisions, wo
 
 ```bash
 cd server
-node --test test/        # 104 tests
+node --test test/        # 105 tests
 node src/index.js        # http://localhost:8080
 ```
 

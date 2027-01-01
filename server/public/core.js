@@ -130,3 +130,15 @@ export function normaliseCode(value) {
 export function isCompleteCode(value) {
   return normaliseCode(value).length === 6;
 }
+
+/** A link a host can share so a player lands on /play with the session code filled in. */
+export function inviteUrl(origin, code) {
+  const base = String(origin || "").replace(/\/+$/, "");
+  return base + "/play?code=" + encodeURIComponent(normaliseCode(code));
+}
+
+/** Reads the code from an invite link, ignoring anything malformed or incomplete. */
+export function invitedCode(search) {
+  const code = normaliseCode(new URLSearchParams(search || "").get("code"));
+  return isCompleteCode(code) ? code : "";
+}
