@@ -530,6 +530,36 @@
     margin-top: 6px;
 }
 
+.hud-roster-panel {
+    margin-top: 24px;
+    padding: 14px 24px 8px 24px;
+    background-color: rgba(255, 255, 255, 0.03);
+    border-radius: 24px;
+}
+
+.hud-roster__caption {
+    font-size: 20px;
+    letter-spacing: 4px;
+    color: var(--color-text-muted);
+}
+
+.hud-roster {
+    height: 58px;
+    flex-grow: 0;
+}
+
+.hud-roster__row {
+    font-size: 26px;
+    color: var(--color-text-muted);
+    margin-right: 28px;
+    -unity-text-align: middle-left;
+    white-space: nowrap;
+}
+
+.hud-roster__row--local {
+    color: var(--color-local);
+}
+
 .event-log {
     flex-grow: 1;
     margin-top: 24px;

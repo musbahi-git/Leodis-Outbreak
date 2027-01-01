@@ -105,6 +105,11 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
+            <ui:VisualElement class="hud-roster-panel">
+                <ui:Label text="PLAYERS" class="hud-roster__caption" />
+                <ui:ScrollView name="hud-roster" mode="Horizontal" class="hud-roster" />
+            </ui:VisualElement>
+
             <ui:VisualElement name="event-log" class="event-log" />
 
             <ui:Button name="end-button" text="End session" class="button button--secondary" />

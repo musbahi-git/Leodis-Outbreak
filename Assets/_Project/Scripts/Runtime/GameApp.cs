@@ -136,6 +136,8 @@ namespace LeodisOutbreak
         private Label _statHunters;
         private Label _statReveal;
         private VisualElement _eventLog;
+        private ScrollView _hudRoster;
+        private string _hudRosterSignature;
         private Button _endButton;
 
         // End session confirmation
@@ -283,6 +285,7 @@ namespace LeodisOutbreak
             _statHunters = _root.Q<Label>("stat-hunters");
             _statReveal = _root.Q<Label>("stat-reveal");
             _eventLog = _root.Q<VisualElement>("event-log");
+            _hudRoster = _root.Q<ScrollView>("hud-roster");
             _endButton = _root.Q<Button>("end-button");
 
             _confirmEnd = _root.Q<VisualElement>("confirm-end");
@@ -685,6 +688,7 @@ namespace LeodisOutbreak
         {
             _hosting = false;
             _rosterSignature = null;
+            _hudRosterSignature = null;
             _lobbySignature = null;
             ClearOnlineFailure();
             SetOnlineBusy(false);
@@ -1734,7 +1738,35 @@ namespace LeodisOutbreak
                 _compass.SetView(view);
             }
 
+            RenderHudRoster(view);
             RenderEventLog(view);
+        }
+
+        private void RenderHudRoster(SessionView view)
+        {
+            if (_hudRoster == null)
+            {
+                return;
+            }
+
+            string signature = SessionPresentation.RosterSignature(view);
+            if (string.Equals(signature, _hudRosterSignature, System.StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _hudRosterSignature = signature;
+            _hudRoster.Clear();
+
+            List<PlayerView> roster = SessionPresentation.BuildRoster(view);
+            for (int i = 0; i < roster.Count; i++)
+            {
+                PlayerView player = roster[i];
+                var label = new Label(SessionPresentation.HudRosterLine(player));
+                label.AddToClassList("hud-roster__row");
+                label.EnableInClassList("hud-roster__row--local", player.IsLocalPlayer);
+                _hudRoster.Add(label);
+            }
         }
 
         private void RenderEventLog(SessionView view)

@@ -211,6 +211,14 @@ namespace LeodisOutbreak.EditorTools
             Equal("hunting", SessionPresentation.RosterState(roster[2]), "hunter state");
             Equal("caught, now hunting", SessionPresentation.RosterState(roster[4]), "caught state");
 
+            Equal("Me (you) - Runner", SessionPresentation.HudRosterLine(roster[0]), "the HUD marks the local player");
+            Equal("Amy - Runner", SessionPresentation.HudRosterLine(roster[1]), "the HUD roster names the role");
+            Equal("Bob - Runner - caught", SessionPresentation.HudRosterLine(roster[4]), "the HUD roster marks a caught player");
+
+            string namedBefore = SessionPresentation.RosterSignature(view);
+            view.Players[1] = Player("b", "Amy B", PlayerRole.Runner, false, false);
+            NotEqual(namedBefore, SessionPresentation.RosterSignature(view), "the roster signature changes when a name changes");
+
             string before = SessionPresentation.RosterSignature(view);
             view.Players[3] = Player("d", "Bob", PlayerRole.Hunter, false, true);
             string after = SessionPresentation.RosterSignature(view);

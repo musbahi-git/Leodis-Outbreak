@@ -100,7 +100,7 @@ Status: **Built**. Home also carries a How to play button, and the sheet can be 
 | Map | Play area, landmarks, route, other players' last known positions, own position. | Built (radar placeholder) |
 | Compass | North-up dial hanging over the map's top-right corner, pointing at the nearest hunter (or, for a hunter, the nearest revealed runner), with the distance and the age of the sighting. | Built |
 | Stats | Runners free, hunters, seconds to next reveal. | Built |
-| Roster | Compact list of players and roles, scrollable, local player pinned first. | Designed |
+| Roster | Compact list of players and roles, scrollable, local player pinned first. | Built |
 | Event log | Newest first, latest line emphasised. | Built |
 | Connection state | `LIVE`, `RECONNECTING`, `OFFLINE` beside the clock, derived from failed syncs, and hidden in the offline demo. | Built |
 | End session | Confirmation naming the consequence for everyone in the session. | Built |

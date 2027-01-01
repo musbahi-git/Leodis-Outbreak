@@ -110,6 +110,14 @@ namespace LeodisOutbreak.Core
             return player.Role == PlayerRole.Runner ? "still free" : "hunting";
         }
 
+        /// <summary>One compact HUD roster entry naming a player and their part in the hunt.</summary>
+        public static string HudRosterLine(PlayerView player)
+        {
+            string name = player.DisplayName + (player.IsLocalPlayer ? " (you)" : string.Empty);
+            string line = name + " - " + RoleLabel(player.Role);
+            return player.IsCaptured ? line + " - caught" : line;
+        }
+
         /// <summary>
         /// Roster order for the results screen: you first, then runners still free, then
         /// hunters, then anyone caught — each group alphabetical so the list is stable.
@@ -147,6 +155,8 @@ namespace LeodisOutbreak.Core
             {
                 PlayerView player = view.Players[i];
                 builder.Append(player.Id);
+                builder.Append(':');
+                builder.Append(player.DisplayName);
                 builder.Append(':');
                 builder.Append((int)player.Role);
                 builder.Append(player.IsCaptured ? '!' : '.');

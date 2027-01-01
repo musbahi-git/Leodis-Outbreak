@@ -75,6 +75,7 @@ namespace LeodisOutbreak.EditorTools
             new Entry("stat-hunters", typeof(Label)),
             new Entry("stat-reveal", typeof(Label)),
             new Entry("event-log", typeof(VisualElement)),
+            new Entry("hud-roster", typeof(ScrollView)),
             new Entry("end-button", typeof(Button)),
             new Entry("confirm-end", typeof(VisualElement)),
             new Entry("confirm-end-cancel", typeof(Button)),
