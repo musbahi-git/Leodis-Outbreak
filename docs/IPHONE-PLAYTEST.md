@@ -37,6 +37,11 @@ For a normal game, **Host a game** creates a lobby at the default Woodhouse Moor
 the admin panel can choose another Leeds preset. A normal hunt needs two players; a solo host
 cannot start one. The dedicated **Playtest here** button is the supported one-phone route.
 
+In the lobby, **Share invite** uses the iOS share sheet when Safari provides it, with a link that
+prefills the session code. If the browser cannot share, it copies the link instead. The other
+player still needs to enter a name and allow location before joining. **How to play** on the home
+screen explains the runner, hunter, reveal and capture rules without leaving the page.
+
 ### iPhone settings if location is blocked
 
 Geolocation is only available on secure HTTPS pages in supporting browsers
