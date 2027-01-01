@@ -187,6 +187,7 @@ namespace LeodisOutbreak
         private void Awake()
         {
             Application.targetFrameRate = 60;
+            Screen.sleepTimeout = SleepTimeout.SystemSetting;
             _document = GetComponent<UIDocument>();
             _demoBackend = new LocalDemoBackend();
             _backend = _demoBackend;
@@ -205,6 +206,7 @@ namespace LeodisOutbreak
 
         private void OnDisable()
         {
+            Screen.sleepTimeout = SleepTimeout.SystemSetting;
             Unbind();
         }
 
@@ -553,6 +555,12 @@ namespace LeodisOutbreak
             _statusLabel.text = "Ready";
             _lastScreenSize = Vector2Int.zero;
             Render(_backend.View);
+        }
+
+        private void ShowScreen(VisualElement target)
+        {
+            _screens.Show(target);
+            Screen.sleepTimeout = ScreenSleepPolicy.TimeoutSeconds(target == _hudScreen);
         }
 
         private void Unbind()
@@ -1281,7 +1289,7 @@ namespace LeodisOutbreak
 
             RefreshSettingsFields();
             _modalScreen = _settingsScreen;
-            _screens.Show(_settingsScreen);
+            ShowScreen(_settingsScreen);
         }
 
         private void OnSettingsBackClicked()
@@ -1292,7 +1300,7 @@ namespace LeodisOutbreak
             }
 
             _modalScreen = null;
-            _screens.Show(_homeScreen);
+            ShowScreen(_homeScreen);
         }
 
         private void OnToggleHaptics()
@@ -1520,13 +1528,13 @@ namespace LeodisOutbreak
             }
 
             _modalScreen = _helpScreen;
-            _screens.Show(_helpScreen);
+            ShowScreen(_helpScreen);
         }
 
         private void OnHelpBackClicked()
         {
             _modalScreen = null;
-            _screens.Show(_homeScreen);
+            ShowScreen(_homeScreen);
         }
 
         private void OnLocationHelpClicked()
@@ -1553,7 +1561,7 @@ namespace LeodisOutbreak
             }
 
             _modalScreen = _locationScreen;
-            _screens.Show(_locationScreen);
+            ShowScreen(_locationScreen);
         }
 
         private void OnLocationOpenSettingsClicked()
@@ -1587,7 +1595,7 @@ namespace LeodisOutbreak
         {
             if (_backend == null || _backend.View == null)
             {
-                _screens.Show(_homeScreen);
+                ShowScreen(_homeScreen);
                 return;
             }
 
@@ -1597,17 +1605,17 @@ namespace LeodisOutbreak
                 case SessionPhase.Ended:
                     if (_backend.View.Phase == SessionPhase.Ended)
                     {
-                        _screens.Show(_endScreen);
+                        ShowScreen(_endScreen);
                     }
                     else
                     {
-                        _screens.Show(_hudScreen);
+                        ShowScreen(_hudScreen);
                     }
 
                     break;
 
                 default:
-                    _screens.Show(_homeScreen);
+                    ShowScreen(_homeScreen);
                     break;
             }
         }
@@ -1852,7 +1860,7 @@ namespace LeodisOutbreak
                     RenderLobby(view);
                     if (canSwitch)
                     {
-                        _screens.Show(_homeScreen);
+                        ShowScreen(_homeScreen);
                     }
 
                     break;
@@ -1861,7 +1869,7 @@ namespace LeodisOutbreak
                     RenderHud(view);
                     if (canSwitch)
                     {
-                        _screens.Show(_hudScreen);
+                        ShowScreen(_hudScreen);
                     }
 
                     break;
@@ -1871,7 +1879,7 @@ namespace LeodisOutbreak
                     RenderEnd(view);
                     if (canSwitch)
                     {
-                        _screens.Show(_endScreen);
+                        ShowScreen(_endScreen);
                     }
 
                     break;

@@ -32,7 +32,7 @@ Captured runners become hunters.
 | Cesium or authored 3D map inside Unity | Later; the browser client already uses real geodata, see `docs/ROADMAP.md` |
 
 Nothing in the Unity client has run on a phone or been visually reviewed on a device. The
-project compiles in batch mode: the headless logic check passes 270 checks, the UI contract
+project compiles in batch mode: the headless logic check passes 272 checks, the UI contract
 check finds no problems across 79 elements, and the EditMode (2/2) and PlayMode (6/6) suites
 pass. The browser client at `/play` has been driven end to end in Chrome — hosted, joined from
 a second tab, started, played with real browser geolocation, ended — and separately ran a solo

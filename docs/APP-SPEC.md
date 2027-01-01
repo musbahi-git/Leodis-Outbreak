@@ -187,6 +187,7 @@ Status: 1 is **Built**, 2 and 3 are **Later**.
 | Request timeout | Bounded retries with increasing delay, then a clear failure state. | Built |
 | Session expired (401) | Stop polling, explain, return Home. | Built |
 | App backgrounded | Pause polling, resume on foreground, resync immediately, never double-count events. | Built |
+| Phone screen would sleep during a hunt | The live HUD holds the display awake; menus return to the device sleep setting. | Built, policy covered by editor checks |
 | Network lost mid-game | `RECONNECTING` and then `OFFLINE` beside the clock, recovery on the next successful sync, no data invented. | Built |
 | Server asleep (free tier) | First request may take ~30 s; show waking-up copy rather than a timeout. | Built |
 

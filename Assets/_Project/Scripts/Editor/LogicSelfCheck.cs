@@ -72,6 +72,7 @@ namespace LeodisOutbreak.EditorTools
             CheckProfileRoundTrip();
             CheckServerUrlValidation();
             CheckLabels();
+            CheckScreenSleepPolicy();
             CheckRoleBrief();
             CheckRoster();
             CheckGeoMath();
@@ -175,6 +176,18 @@ namespace LeodisOutbreak.EditorTools
             Equal("Runners survive", SessionPresentation.OutcomeHeadline(SessionOutcome.RunnersSurvived), "runners survive headline");
             Equal("Session ended", SessionPresentation.OutcomeHeadline(SessionOutcome.Aborted), "aborted headline");
             Equal("Session over", SessionPresentation.OutcomeHeadline(SessionOutcome.Undecided), "undecided headline");
+        }
+
+        private static void CheckScreenSleepPolicy()
+        {
+            Equal(
+                SleepTimeout.NeverSleep,
+                ScreenSleepPolicy.TimeoutSeconds(true),
+                "a live hunt keeps the display awake");
+            Equal(
+                SleepTimeout.SystemSetting,
+                ScreenSleepPolicy.TimeoutSeconds(false),
+                "menus return to the device sleep setting");
         }
 
         private static void CheckRoleBrief()
