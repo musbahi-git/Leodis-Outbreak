@@ -15,6 +15,7 @@ import {
   countLabel,
   mergeEventLog,
 } from "./core.js";
+import { ADMIN_AREA_PRESETS, findAreaPreset } from "./leeds.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -54,6 +55,14 @@ const els = {
   adminPanel: $("screen-admin"),
   adminNote: $("admin-note"),
   adminCreate: $("admin-create"),
+  adminPreset: $("admin-preset"),
+  adminDuration: $("admin-duration"),
+  adminReveal: $("admin-reveal"),
+  adminRadius: $("admin-radius"),
+  adminCapture: $("admin-capture"),
+  adminHunters: $("admin-hunters"),
+  adminLat: $("admin-lat"),
+  adminLon: $("admin-lon"),
   adminSessions: $("admin-sessions"),
   adminRefresh: $("admin-refresh"),
   adminLock: $("admin-lock"),
@@ -558,6 +567,41 @@ function renderAdminSessions(sessions) {
   }
 }
 
+function readSetting(input, fallback) {
+  const value = Number.parseFloat(input.value);
+  return Number.isFinite(value) ? value : fallback;
+}
+
+function collectAdminConfig() {
+  return {
+    durationSeconds: readSetting(els.adminDuration, 30) * 60,
+    revealIntervalSeconds: readSetting(els.adminReveal, 120),
+    areaRadiusMetres: readSetting(els.adminRadius, 280),
+    captureRadiusMetres: readSetting(els.adminCapture, 12),
+    startingHunterCount: readSetting(els.adminHunters, 0),
+    centreLat: readSetting(els.adminLat, 53.8111),
+    centreLon: readSetting(els.adminLon, -1.5611),
+  };
+}
+
+function applyAdminPreset(id) {
+  const preset = findAreaPreset(id);
+  if (!preset) return;
+  els.adminLat.value = String(preset.lat);
+  els.adminLon.value = String(preset.lon);
+  els.adminRadius.value = String(preset.radiusMetres);
+}
+
+function populateAdminPresets() {
+  for (const preset of ADMIN_AREA_PRESETS) {
+    const option = document.createElement("option");
+    option.value = preset.id;
+    option.textContent = preset.label;
+    els.adminPreset.append(option);
+  }
+  els.adminPreset.addEventListener("change", () => applyAdminPreset(els.adminPreset.value));
+}
+
 async function onAdminCreate() {
   if (!state.adminToken) return;
 
@@ -565,12 +609,15 @@ async function onAdminCreate() {
   setNote(els.adminNote, "Creating a game...");
 
   try {
-    const created = await post("/v1/admin/sessions", {}, state.adminToken);
+    const created = await post("/v1/admin/sessions", { config: collectAdminConfig() }, state.adminToken);
     state.adminSignature = "";
     await refreshAdminSessions();
+    const minutes = Math.round(created.config.durationSeconds / 60);
+    const radius = created.area ? created.area.radiusMetres : 0;
     setNote(
       els.adminNote,
-      "Game " + created.code + " created. Share that code so players can join."
+      "Game " + created.code + " created for " + minutes + " min in a " + radius +
+        " m area. Share that code so players can join."
     );
     startAdminPolling();
   } catch (error) {
@@ -789,6 +836,7 @@ els.adminOpen.addEventListener("click", onAdminOpen);
 els.adminUnlock.addEventListener("click", () => void onAdminUnlock());
 els.adminCancel.addEventListener("click", onAdminCancel);
 els.adminCreate.addEventListener("click", () => void onAdminCreate());
+populateAdminPresets();
 els.adminRefresh.addEventListener("click", () => void refreshAdminSessions());
 els.adminLock.addEventListener("click", onAdminLock);
 els.adminCode.addEventListener("keydown", (event) => {

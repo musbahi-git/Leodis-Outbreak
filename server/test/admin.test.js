@@ -146,6 +146,46 @@ test("an admin can start and end a game from the panel", async () => {
   assert.equal(endedGame.phase, "ended");
 });
 
+test("an admin can create a game with settings", async () => {
+  const login = await adminLogin();
+  const token = login.json.adminToken;
+
+  const created = await api("/v1/admin/sessions", {
+    method: "POST",
+    body: {
+      config: {
+        durationSeconds: 2700,
+        revealIntervalSeconds: 60,
+        areaRadiusMetres: 1600,
+        captureRadiusMetres: 20,
+        startingHunterCount: 1,
+        centreLat: 53.8037,
+        centreLon: -1.5526,
+      },
+    },
+    token,
+  });
+  assert.equal(created.status, 201, created.text);
+  assert.equal(created.json.config.durationSeconds, 2700);
+  assert.equal(created.json.config.revealIntervalSeconds, 60);
+  assert.equal(created.json.config.captureRadiusMetres, 20);
+  assert.equal(created.json.config.startingHunterCount, 1);
+  assert.equal(created.json.area.radiusMetres, 1600);
+  assert.equal(created.json.area.centerLat, 53.8037);
+  assert.equal(created.json.area.centerLon, -1.5526);
+
+  // Out-of-range settings are clamped, never rejected or left unplayable.
+  const clamped = await api("/v1/admin/sessions", {
+    method: "POST",
+    body: { config: { durationSeconds: 1, areaRadiusMetres: 99999, centreLat: 999 } },
+    token,
+  });
+  assert.equal(clamped.status, 201, clamped.text);
+  assert.equal(clamped.json.config.durationSeconds, 60);
+  assert.equal(clamped.json.area.radiusMetres, 3000);
+  assert.notEqual(clamped.json.area.centerLat, 999);
+});
+
 test("admin tokens expire", () => {
   let clock = 1000;
   const auth = new AdminAuth({ code: "LETSGO", now: () => clock, ttlMs: 5000 });

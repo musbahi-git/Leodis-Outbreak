@@ -19,12 +19,13 @@ const SERVICE_VERSION = "1.0.0";
 
 // The browser client is served from the same origin as the API, so there is no CORS setup and
 // no second deployment. An explicit allowlist rather than a directory handler: nothing outside
-// these three files can ever be requested.
+// these files can ever be requested.
 const STATIC_FILES = new Map([
   ["/play", ["public/index.html", "text/html; charset=utf-8"]],
   ["/play/index.html", ["public/index.html", "text/html; charset=utf-8"]],
   ["/play/app.js", ["public/app.js", "text/javascript; charset=utf-8"]],
   ["/play/core.js", ["public/core.js", "text/javascript; charset=utf-8"]],
+  ["/play/leeds.js", ["public/leeds.js", "text/javascript; charset=utf-8"]],
 ]);
 
 async function sendFile(res, relativePath, contentType) {

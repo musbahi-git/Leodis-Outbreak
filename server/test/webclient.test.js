@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { ADMIN_AREA_PRESETS, LEEDS_PLACES, LEEDS_ROUTE_IDS, findPlace } from "../public/leeds.js";
 import { after, before, test } from "node:test";
 import { toLocalMetres as serverToLocalMetres } from "../src/geo.js";
 import { createHandler } from "../src/http.js";
@@ -248,6 +249,28 @@ test("the client scripts are served as javascript", async () => {
   assert.equal(core.status, 200);
   assert.match(core.headers.get("content-type"), /javascript/);
   assert.match(core.text, /export function formatClock/);
+
+  const leeds = await api("/play/leeds.js");
+  assert.equal(leeds.status, 200);
+  assert.match(leeds.headers.get("content-type"), /javascript/);
+  assert.match(leeds.text, /University of Leeds/);
+});
+
+test("the Leeds map data is real, bounded and routable", () => {
+  assert.ok(LEEDS_PLACES.length >= 15);
+  for (const place of LEEDS_PLACES) {
+    assert.ok(place.lat > 53.79 && place.lat < 53.82, `${place.id} latitude is in Leeds`);
+    assert.ok(place.lon > -1.58 && place.lon < -1.53, `${place.id} longitude is in Leeds`);
+    assert.ok(place.elevationMetres > 0, `${place.id} has a real elevation`);
+    assert.ok(findPlace(place.id), `${place.id} can be looked up`);
+  }
+  for (const id of LEEDS_ROUTE_IDS) {
+    assert.ok(findPlace(id), `route landmark ${id} exists`);
+  }
+  assert.ok(ADMIN_AREA_PRESETS.length >= 4);
+  for (const preset of ADMIN_AREA_PRESETS) {
+    assert.ok(preset.radiusMetres >= 30 && preset.radiusMetres <= 3000);
+  }
 });
 
 test("unknown client paths are a clean 404", async () => {

@@ -70,7 +70,7 @@
 
   label { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 
-  input[type="text"] {
+  input[type="text"], input[type="number"], select {
     width: 100%;
     padding: 16px 18px;
     font-size: 20px;
@@ -81,7 +81,12 @@
     appearance: none;
   }
 
-  input[type="text"]:focus { outline: 2px solid var(--self); outline-offset: 1px; }
+  input[type="text"]:focus, input[type="number"]:focus, select:focus { outline: 2px solid var(--self); outline-offset: 1px; }
+
+  .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255, 255, 255, 0.03); }
+  .settings label { display: flex; flex-direction: column; gap: 5px; font-size: 10px; letter-spacing: 0.08em; }
+  .settings input, .settings select { padding: 9px 10px; font-size: 15px; border-radius: 9px; }
+  .settings .wide { grid-column: 1 / -1; }
 
   button {
     width: 100%;
@@ -244,6 +249,32 @@
   <section class="screen hidden" id="screen-admin">
     <h2>Admin</h2>
     <p class="note" id="admin-note">Create a game, then share its code.</p>
+    <div class="settings">
+      <label for="admin-preset" class="wide">Area preset
+        <select id="admin-preset"></select>
+      </label>
+      <label for="admin-duration">Duration (min)
+        <input id="admin-duration" type="number" min="1" max="360" step="1" value="30">
+      </label>
+      <label for="admin-reveal">Reveal (sec)
+        <input id="admin-reveal" type="number" min="15" max="3600" step="5" value="120">
+      </label>
+      <label for="admin-radius">Area radius (m)
+        <input id="admin-radius" type="number" min="30" max="3000" step="10" value="280">
+      </label>
+      <label for="admin-capture">Capture (m)
+        <input id="admin-capture" type="number" min="3" max="60" step="1" value="12">
+      </label>
+      <label for="admin-hunters">Starting hunters
+        <input id="admin-hunters" type="number" min="0" max="200" step="1" value="0">
+      </label>
+      <label for="admin-lat">Centre latitude
+        <input id="admin-lat" type="number" min="-90" max="90" step="0.0001" value="53.8111">
+      </label>
+      <label for="admin-lon">Centre longitude
+        <input id="admin-lon" type="number" min="-180" max="180" step="0.0001" value="-1.5611">
+      </label>
+    </div>
     <button id="admin-create">Create game</button>
     <p class="label">GAMES</p>
     <ul id="admin-sessions"></ul>
