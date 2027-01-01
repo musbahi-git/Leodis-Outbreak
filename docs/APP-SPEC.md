@@ -263,3 +263,58 @@ recorded here as a recommendation rather than slipped in.
 Status: filter, freshness, HUD line and the checks over them are **Built**. Real
 world accuracy, outdoors, on a phone is **Later** — it cannot be claimed until the
 app has run on a device.
+
+### What accuracy a phone can actually reach
+
+This is recorded because it is the one part of the pipeline that code cannot
+improve, and it is better to write the ceiling down than to promise past it.
+
+An iPhone's own GNSS is a few-metre instrument. GPS.gov puts consumer phones at
+about 4.9 m under open sky. A controlled open-sky trial of phone receivers found
+median horizontal errors of 0.9–3.4 m, and an urban study of an iPhone measured
+7–13 m depending on conditions. Individually, a single fix can come in under a
+metre — one forest trial recorded a best case of 0.06 m — but that is luck, not a
+repeatable figure, and nothing in an app can make it repeatable.
+
+The reason is structural: iOS does not expose raw GNSS measurements. There are no
+pseudoranges and no carrier phase to correct, so no app on iPhone can run RTK or
+PPP processing on the built-in receiver, however clever it is. Apple's own
+developer support states plainly that Core Location builds a mix of signals and
+does not provide raw data.
+
+The suggested lever of `kCLLocationAccuracyBestForNavigation` is not the answer
+either. Apple describes it as the highest accuracy plus extra sensor data, intended
+for navigation apps and for use while the device is plugged in, and it requires
+precise-location authorisation. A published comparison of the iOS accuracy
+settings found no significant difference between it and `Best`. This client
+therefore asks for the best ordinary accuracy and does not pretend to more.
+
+Two routes reach a metre or better, and neither is a code change to this app:
+
+1. **An external Bluetooth GNSS receiver with RTK corrections.** Once such a
+   receiver is paired, iOS uses it in place of the internal sensor for Core
+   Location, so the app benefits with no modification. Buying guides put RTK
+   receivers from roughly £80 upward, with free correction streams available.
+   This is the only route to reliable sub-metre positioning on an iPhone.
+2. **Ultra-wideband peer ranging for the capture moment.** Two iPhones with UWB
+   can measure the distance between themselves directly, which is precisely the
+   question a capture asks and is far more accurate than comparing two GNSS
+   fixes. It is a real option for this game and it is not built.
+
+What this codebase contributes to the error budget, for the record: the server
+stores full-precision coordinates and compares them at full precision, the wire
+format rounds to six decimal places (about 11 cm), distances use a haversine on
+the same earth radius on both sides, and nothing is smoothed or interpolated. The
+software adds no measurable error to whatever the receiver reports.
+
+Status: ceiling documented. Sub-metre on a bare iPhone is **not achievable**;
+external receiver support needs no code; UWB ranging is **Later**.
+
+Sources: [GPS.gov](https://www.gps.gov/gps-accuracy),
+[open-sky receiver trial](https://bpspubs.onlinelibrary.wiley.com/doi/full/10.1002/2688-8319.70015),
+[urban iPhone study](https://pmc.ncbi.nlm.nih.gov/articles/PMC6638960/),
+[Apple on raw GNSS](https://developer.apple.com/forums/thread/693229),
+[kCLLocationAccuracyBestForNavigation](https://developer.apple.com/documentation/corelocation/kcllocationaccuracybestfornavigation),
+[iOS accuracy setting comparison](https://www.flybuy.com/understanding-location-settings-for-your-ios-and-android-apps),
+[paired receiver behaviour](https://www.junipersys.com/support/article/14709),
+[RTK receiver guide](https://boundaryfinder.co.uk/gps-accuracy).
