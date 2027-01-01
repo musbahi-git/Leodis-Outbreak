@@ -64,7 +64,10 @@
             <ui:Label name="hud-brief" text="" class="hud__brief" />
             <ui:Label name="gps-status" text="" class="hud__gps" />
 
-            <ui:VisualElement name="radar-host" class="radar-host" />
+            <ui:VisualElement class="radar-frame">
+                <ui:VisualElement name="radar-host" class="radar-host" />
+                <ui:VisualElement name="compass-host" class="compass-host" />
+            </ui:VisualElement>
 
             <ui:VisualElement class="stats">
                 <ui:VisualElement class="stat">

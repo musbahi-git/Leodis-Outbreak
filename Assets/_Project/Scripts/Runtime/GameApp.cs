@@ -94,6 +94,7 @@ namespace LeodisOutbreak
         private VisualElement _eventLog;
         private Button _endButton;
         private RadarView _radar;
+        private CompassView _compass;
 
         // End
         private VisualElement _endScreen;
@@ -221,6 +222,13 @@ namespace LeodisOutbreak
             {
                 _radar = new RadarView();
                 radarHost.Add(_radar);
+            }
+
+            VisualElement compassHost = _root.Q<VisualElement>("compass-host");
+            if (compassHost != null)
+            {
+                _compass = new CompassView();
+                compassHost.Add(_compass);
             }
 
             _screens = new ScreenSwitcher(_homeScreen, _hudScreen, _endScreen, _helpScreen);
@@ -876,6 +884,11 @@ namespace LeodisOutbreak
                     ? _remote.RevealIntervalSeconds
                     : _demoConfig.RevealIntervalSeconds;
                 _radar.SetView(view, revealInterval);
+            }
+
+            if (_compass != null)
+            {
+                _compass.SetView(view);
             }
 
             RenderEventLog(view);

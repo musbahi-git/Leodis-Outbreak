@@ -351,14 +351,33 @@
     color: var(--color-hunter);
 }
 
-.radar-host {
+.radar-frame {
     width: 100%;
     height: 968px;
+}
+
+.radar-host {
+    width: 100%;
+    height: 100%;
     border-radius: 32px;
     overflow: hidden;
     border-width: 1px;
     border-color: var(--color-line);
     background-color: #121A26;
+}
+
+/* The compass sits on the map's top-right corner and hangs past it, so it reads as an
+   instrument laid over the frame rather than another panel inside it. */
+.compass-host {
+    position: absolute;
+    top: -36px;
+    right: -36px;
+    width: 300px;
+    height: 344px;
+}
+
+.compass {
+    flex-grow: 1;
 }
 
 .radar {

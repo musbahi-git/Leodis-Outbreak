@@ -98,6 +98,7 @@ Status: **Built**. Home also carries a How to play button, and the sheet can be 
 | Location status | One honest line about the current fix: its accuracy, its age, or the reason there is none. | Built |
 | Timer | Counts down, turns urgent under 30 s, pulses under 10 s. | Built / Designed |
 | Map | Play area, landmarks, route, other players' last known positions, own position. | Built (radar placeholder) |
+| Compass | North-up dial hanging over the map's top-right corner, pointing at the nearest hunter (or, for a hunter, the nearest revealed runner), with the distance and the age of the sighting. | Built |
 | Stats | Runners free, hunters, seconds to next reveal. | Built |
 | Roster | Compact list of players and roles, scrollable, local player pinned first. | Designed |
 | Event log | Newest first, latest line emphasised. | Built |
@@ -111,6 +112,13 @@ Status: **Built**. Home also carries a How to play button, and the sheet can be 
 Today the Unity client draws a stylised radar with distinct marks for runners,
 hunters and the local player, and stale-reveal rings. It is readable and honest but
 it is not a map of Leeds.
+
+Over the top-right corner of the map sits a north-up compass that hangs past the frame
+rather than sitting inside it. It points at the nearest hunter (or, for a hunter, the
+nearest revealed runner), states the distance in metres, and says how old the sighting
+is once it passes five seconds. When the player's own position or any opponent position
+is missing it reads `NO FIX` or `NO TARGET` rather than inventing a bearing. Its bearings
+are covered by the logic checks; it has not yet been seen running on a device.
 
 The next step, in order of value per unit of risk:
 

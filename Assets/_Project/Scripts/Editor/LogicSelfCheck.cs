@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using LeodisOutbreak.Core;
 using LeodisOutbreak.Location;
 using LeodisOutbreak.Ranging;
@@ -43,6 +44,7 @@ namespace LeodisOutbreak.EditorTools
             CheckRangingPolicy();
             CheckConnectionStatus();
             CheckCaptureDetail();
+            CheckCompass();
 
             string summary = _checks + " checks, " + _failures + " failed";
             if (_failures == 0)
@@ -373,6 +375,85 @@ namespace LeodisOutbreak.EditorTools
                 "a caught player is told they hunt now");
         }
 
+        private static void CheckCompass()
+        {
+            Equal(
+                "NO FIX",
+                CompassPolicy.Caption(CompassPolicy.Nearest(null)),
+                "a compass without a session says it has no fix");
+            EqualEnum(
+                CompassStatus.NoFix,
+                CompassPolicy.Nearest(null).Status,
+                "no session means no compass fix");
+            Equal(
+                string.Empty,
+                CompassPolicy.Distance(CompassPolicy.Nearest(null)),
+                "a compass without a fix shows no distance");
+
+            var unplaced = new SessionView();
+            unplaced.Players.Add(Player("local", "Me", PlayerRole.Runner, true, false));
+            EqualEnum(
+                CompassStatus.NoFix,
+                CompassPolicy.Nearest(unplaced).Status,
+                "a local player without a position leaves the compass without a fix");
+
+            Equal(
+                0,
+                Mathf.RoundToInt(CompassPolicy.Nearest(CompassScene(PlayerRole.Runner, Vector2.zero, PlayerRole.Hunter, new Vector2(0f, 10f))).BearingDegrees),
+                "a target due north reads zero degrees");
+            Equal(
+                90,
+                Mathf.RoundToInt(CompassPolicy.Nearest(CompassScene(PlayerRole.Runner, Vector2.zero, PlayerRole.Hunter, new Vector2(10f, 0f))).BearingDegrees),
+                "a target due east reads ninety degrees");
+            Equal(
+                180,
+                Mathf.RoundToInt(CompassPolicy.Nearest(CompassScene(PlayerRole.Runner, Vector2.zero, PlayerRole.Hunter, new Vector2(0f, -10f))).BearingDegrees),
+                "a target due south reads one hundred and eighty degrees");
+            Equal(
+                270,
+                Mathf.RoundToInt(CompassPolicy.Nearest(CompassScene(PlayerRole.Runner, Vector2.zero, PlayerRole.Hunter, new Vector2(-10f, 0f))).BearingDegrees),
+                "a target due west reads two hundred and seventy degrees");
+            Equal(
+                45,
+                Mathf.RoundToInt(CompassPolicy.Nearest(CompassScene(PlayerRole.Runner, Vector2.zero, PlayerRole.Hunter, new Vector2(10f, 10f))).BearingDegrees),
+                "a target to the north east reads forty five degrees");
+
+            CompassReading near = CompassPolicy.Nearest(
+                CompassScene(PlayerRole.Runner, Vector2.zero, PlayerRole.Hunter, new Vector2(12f, 0f)));
+            Equal("12 m", CompassPolicy.Distance(near), "the compass states the distance in whole metres");
+            Equal("NEAREST HUNTER", CompassPolicy.Caption(near), "a runner's compass names its quarry");
+
+            CompassReading close = CompassPolicy.Nearest(
+                CompassScene(PlayerRole.Runner, Vector2.zero, PlayerRole.Hunter, new Vector2(3.2f, 0f)));
+            Equal("3.2 m", CompassPolicy.Distance(close), "close targets keep one decimal place");
+
+            CompassReading hunter = CompassPolicy.Nearest(
+                CompassScene(PlayerRole.Hunter, Vector2.zero, PlayerRole.Runner, new Vector2(0f, 8f)));
+            Equal("NEAREST RUNNER", CompassPolicy.Caption(hunter), "a hunter's compass names its quarry");
+            EqualEnum(PlayerRole.Runner, hunter.Role, "the compass reports the role it points at");
+
+            Equal(
+                "NO TARGET",
+                CompassPolicy.Caption(CompassPolicy.Nearest(
+                    CompassScene(PlayerRole.Runner, Vector2.zero, PlayerRole.Runner, new Vector2(4f, 0f)))),
+                "team-mates are never a compass target");
+
+            var crowd = new SessionView { Phase = SessionPhase.Running };
+            crowd.Players.Add(RangingPlayer("me", "Me", PlayerRole.Runner, true, Vector2.zero));
+            crowd.Players.Add(RangingPlayer("far", "Far", PlayerRole.Hunter, false, new Vector2(0f, 40f)));
+            crowd.Players.Add(RangingPlayer("near", "Near", PlayerRole.Hunter, false, new Vector2(6f, 0f)));
+            Equal("near", CompassPolicy.Nearest(crowd).Id, "the compass picks the nearest threat");
+
+            var stale = new SessionView { Phase = SessionPhase.Running, ElapsedSeconds = 40f };
+            stale.Players.Add(RangingPlayer("me", "Me", PlayerRole.Runner, true, Vector2.zero));
+            PlayerView old = RangingPlayer("old", "Old", PlayerRole.Hunter, false, new Vector2(0f, 9f));
+            old.KnownPositionTime = 30f;
+            stale.Players.Add(old);
+            CompassReading aged = CompassPolicy.Nearest(stale);
+            Equal(10f, aged.AgeSeconds, "the compass measures how old the sighting is");
+            Contains("10 s OLD", CompassPolicy.Caption(aged), "an old sighting is labelled as old");
+        }
+
         // ------------------------------------------------------------------ helpers
 
         private static PlayerView RangingPlayer(string id, string name, PlayerRole role, bool local, Vector2 position)
@@ -386,6 +467,14 @@ namespace LeodisOutbreak.EditorTools
                 KnownPosition = position,
                 HasKnownPosition = true
             };
+        }
+
+        private static SessionView CompassScene(PlayerRole me, Vector2 meAt, PlayerRole them, Vector2 themAt)
+        {
+            var view = new SessionView { Phase = SessionPhase.Running };
+            view.Players.Add(RangingPlayer("me", "Me", me, true, meAt));
+            view.Players.Add(RangingPlayer("them", "Them", them, false, themAt));
+            return view;
         }
 
         private static SessionView RunningView(PlayerRole role, bool captured, bool withLocalPlayer)
@@ -424,6 +513,15 @@ namespace LeodisOutbreak.EditorTools
         private static void Equal(bool expected, bool actual, string what)
         {
             Record(expected == actual, what, "expected " + expected + " but got " + actual);
+        }
+
+        private static void Equal(float expected, float actual, string what)
+        {
+            Record(
+                Mathf.Abs(expected - actual) <= 0.01f,
+                what,
+                "expected " + expected.ToString("0.###", CultureInfo.InvariantCulture) +
+                " but got " + actual.ToString("0.###", CultureInfo.InvariantCulture));
         }
 
         private static void Contains(string fragment, string actual, string what)

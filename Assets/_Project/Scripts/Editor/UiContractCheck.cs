@@ -68,6 +68,7 @@ namespace LeodisOutbreak.EditorTools
             new Entry("event-log", typeof(VisualElement)),
             new Entry("end-button", typeof(Button)),
             new Entry("radar-host", typeof(VisualElement)),
+            new Entry("compass-host", typeof(VisualElement)),
             new Entry("help-screen", typeof(VisualElement)),
             new Entry("help-back-button", typeof(Button)),
             new Entry("end-screen", typeof(VisualElement)),
