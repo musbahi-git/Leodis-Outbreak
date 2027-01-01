@@ -5,6 +5,10 @@ that is tied to a specific Apple account and, for a device install outside Xcode
 phone's UDID. Everything on the Unity side is already configured; what follows is the account
 and signing work.
 
+If the goal is simply to play on the iPhone today, none of this is needed: the game server serves
+a browser client at `/play`, which runs on the phone with no Apple account, no Xcode and no
+signing. The routes below are for the native Unity app.
+
 There are exactly two routes. Pick one before starting, because they need different things.
 
 | | Route A — paid programme | Route B — free Apple Account |

@@ -1,0 +1,130 @@
+// Pure helpers shared by the browser client and its unit tests. No DOM, no network, so this
+// file can be imported by Node's test runner unchanged.
+
+/** Formats seconds as M:SS, matching the in-game clock. */
+export function formatClock(totalSeconds) {
+  const safe = Number.isFinite(totalSeconds) ? Math.max(0, Math.floor(totalSeconds)) : 0;
+  const minutes = Math.floor(safe / 60);
+  const seconds = safe % 60;
+  return minutes + ":" + String(seconds).padStart(2, "0");
+}
+
+/**
+ * Projects a coordinate to metres east/north of an origin. The same formula as
+ * server/src/geo.js; a test asserts the two agree so they cannot drift.
+ */
+export function toLocalMetres(originLat, originLon, latitude, longitude) {
+  const degreesToRadians = Math.PI / 180;
+  const earthRadiusMetres = 6371008.8;
+  const originRadians = originLat * degreesToRadians;
+  const x = (longitude - originLon) * degreesToRadians * earthRadiusMetres * Math.cos(originRadians);
+  const y = (latitude - originLat) * degreesToRadians * earthRadiusMetres;
+  return { x, y };
+}
+
+/** Converts local metres into a -1..1 box for the SVG map, clamped to the edge. */
+export function toMapPoint(x, y, radiusMetres) {
+  const radius = radiusMetres > 0 ? radiusMetres : 1;
+  const clamp = (value) => {
+    const scaled = Math.max(-1, Math.min(1, value / radius));
+    // Avoid handing -0 to CSS transforms, which stringifies as "-0" and is easy to misread.
+    return scaled === 0 ? 0 : scaled;
+  };
+  return { mx: clamp(x), my: clamp(-y) };
+}
+
+export function roleLabel(role) {
+  if (role === "hunter") return "Hunter";
+  if (role === "runner") return "Runner";
+  return "Spectator";
+}
+
+export function phaseLabel(phase) {
+  if (phase === "running") return "Hunt in progress";
+  if (phase === "ended") return "Session over";
+  return "Lobby";
+}
+
+export function outcomeLabel(outcome) {
+  if (outcome === "runnersSurvived") return "Runners survived";
+  if (outcome === "allRunnersCaptured") return "Hunters win";
+  if (outcome === "aborted") return "Session ended";
+  return "In progress";
+}
+
+/** How fresh a player's dot is, for the caption under the map. */
+export function describePosition(player) {
+  if (!player || !player.hasPosition) return "position hidden";
+  if (player.positionIsLive) return "live";
+  const age = Math.max(0, Math.round(player.positionAgeSeconds || 0));
+  return age <= 1 ? "revealed just now" : "revealed " + age + " s ago";
+}
+
+/** Counts non-eliminated players by role, for the lobby and HUD. */
+export function summarisePlayers(players) {
+  const summary = { runners: 0, hunters: 0, out: 0, total: 0 };
+  for (const player of players || []) {
+    summary.total += 1;
+    if (player.state === "out") {
+      summary.out += 1;
+    } else if (player.role === "hunter") {
+      summary.hunters += 1;
+    } else {
+      summary.runners += 1;
+    }
+  }
+  return summary;
+}
+
+/** Wandering position for testing without GPS: a slow circle inside the play area. */
+export function simulatedPosition(area, elapsedSeconds) {
+  const radius = (area && area.radiusMetres ? area.radiusMetres : 280) * 0.35;
+  const angle = (elapsedSeconds / 90) * Math.PI * 2;
+  const metresPerDegreeLat = 111320;
+  const metresPerDegreeLon = metresPerDegreeLat * Math.cos((area.centerLat * Math.PI) / 180);
+  return {
+    lat: area.centerLat + (Math.sin(angle) * radius) / metresPerDegreeLat,
+    lon: area.centerLon + (Math.cos(angle) * radius) / metresPerDegreeLon,
+    accuracy: 5,
+  };
+}
+
+/** "1 hunter", "2 hunters": avoids the "1 runners" that plain concatenation produces. */
+export function countLabel(count, singular, plural = singular + "s") {
+  const value = Number.isFinite(count) ? count : 0;
+  return value + " " + (value === 1 ? singular : plural);
+}
+
+/**
+ * Folds a snapshot's event delta into the log the player is reading. The server only sends
+ * events newer than the last seq, so without this the log empties on the next poll.
+ */
+export function mergeEventLog(existing, incoming, limit = 40) {
+  const merged = Array.isArray(existing) ? existing.slice() : [];
+  const seen = new Set(merged.map((event) => event.seq));
+
+  for (const event of Array.isArray(incoming) ? incoming : []) {
+    if (seen.has(event.seq)) continue;
+    seen.add(event.seq);
+    merged.push(event);
+  }
+
+  merged.sort((a, b) => a.seq - b.seq);
+  if (merged.length > limit) {
+    merged.splice(0, merged.length - limit);
+  }
+
+  return merged;
+}
+
+/** Six-character codes only, upper case, as the server expects. */
+export function normaliseCode(value) {
+  return String(value || "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 6);
+}
+
+export function isCompleteCode(value) {
+  return normaliseCode(value).length === 6;
+}

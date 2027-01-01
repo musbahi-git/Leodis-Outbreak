@@ -7,7 +7,8 @@ be demonstrated. Do not let UI polish or architecture planning delay the next wo
 
 - Unity 6000.6.8f1 project (URP, portrait, `com.musbahi.leodisoutbreak`), Git + GitHub.
 - Unity Cloud project linked, Build Automation connected to GitHub (SSH deploy key).
-- Android build target configured (debug keystore, APK). iOS target created but blocked on
+- Android build target configured (debug keystore, APK), plus a one-click APK menu in
+  `AndroidBuildSetup.cs`. iOS target created but blocked on
   Apple credentials.
 
 ## 1. Minimal app on a phone — in progress
@@ -46,13 +47,16 @@ be demonstrated. Do not let UI polish or architecture planning delay the next wo
       background tracking or exact update intervals.
 - [ ] Measure reconnect behaviour after the app is suspended.
 
-## 5. Backend and one complete small-group loop — server done, client unverified
+## 5. Backend and one complete small-group loop — server and browser client done, Unity client unverified
 
 - [x] Backend chosen: authoritative Node.js service in `server/`, zero runtime dependencies.
-      Owns hidden runner coordinates, reveals, captures, boundaries and disconnects. 42 tests
+      Owns hidden runner coordinates, reveals, captures, boundaries and disconnects. 59 tests
       passing; API and deployment documented in `docs/SERVER.md`.
 - [x] `RemoteBackend : IGameBackend`, plus join/host UI on the home screen. Lobby, roles, start,
       reveals, captures, end, practice mode for a solo field test.
+- [x] Browser play client at `/play`, served by the server itself. A full loop was driven in
+      Chrome: host, second player joins by code, start, simulated location, end. Tests run in
+      GitHub Actions on Node 20 and 22.
 - [ ] Deploy the server to a host and put the real URL in `GameConfig.DefaultServerUrl`
       (blueprint committed; needs a hosting account).
 - [ ] Compile in Unity, then field test with a small group in a bounded campus area.
@@ -60,7 +64,8 @@ be demonstrated. Do not let UI polish or architecture planning delay the next wo
 ## 6. Scale and AR
 
 - [x] Local load test: 250 simulated players, 250 sync requests per second, zero errors,
-      p95 38 ms (see `docs/SERVER.md`).
+      p95 38 ms; a later run at 300 players held 300 requests per second with p95 26 ms (see
+      `docs/SERVER.md`).
 - [ ] Repeat the load test against the deployed host, and decide whether a second instance or a
       shared session store is ever needed. Today sessions live in one process.
 - Optional AR mode (AR Foundation with ARKit/ARCore providers): hunters "blink through walls"

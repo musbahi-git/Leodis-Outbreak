@@ -1,0 +1,298 @@
+// Tests for the browser client: the pure helpers it renders with, and the HTTP contract it
+// speaks. The helpers are imported straight from public/core.js so the tests exercise the same
+// file the phone downloads.
+
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { after, before, test } from "node:test";
+import { distanceMetres, toLocalMetres as serverToLocalMetres } from "../src/geo.js";
+import { createHandler } from "../src/http.js";
+import { SessionStore } from "../src/store.js";
+import {
+  describePosition,
+  formatClock,
+  isCompleteCode,
+  countLabel,
+  mergeEventLog,
+  normaliseCode,
+  outcomeLabel,
+  phaseLabel,
+  roleLabel,
+  simulatedPosition,
+  summarisePlayers,
+  toLocalMetres,
+  toMapPoint,
+} from "../public/core.js";
+
+let server;
+let baseUrl;
+let store;
+let tickTimer;
+
+before(async () => {
+  store = new SessionStore();
+  server = createServer(createHandler({ store }));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+  tickTimer = setInterval(() => store.tickAll(Date.now()), 100);
+});
+
+after(async () => {
+  clearInterval(tickTimer);
+  await new Promise((resolve) => server.close(resolve));
+});
+
+async function api(path, { method = "GET", body, token } = {}) {
+  const headers = {};
+  if (body !== undefined) headers["content-type"] = "application/json";
+  if (token) headers.authorization = `Bearer ${token}`;
+  const response = await fetch(baseUrl + path, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await response.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = null;
+  }
+  return { status: response.status, json, text, headers: response.headers };
+}
+
+// ------------------------------------------------------------------ helpers
+
+test("the clock formats minutes and seconds", () => {
+  assert.equal(formatClock(0), "0:00");
+  assert.equal(formatClock(9), "0:09");
+  assert.equal(formatClock(60), "1:00");
+  assert.equal(formatClock(125), "2:05");
+  assert.equal(formatClock(3599), "59:59");
+  assert.equal(formatClock(-5), "0:00");
+  assert.equal(formatClock(Number.NaN), "0:00");
+});
+
+test("session codes are normalised and validated", () => {
+  assert.equal(normaliseCode("ab-12 3c"), "AB123C");
+  assert.equal(normaliseCode("abcdefgh"), "ABCDEF");
+  assert.equal(normaliseCode(null), "");
+  assert.equal(isCompleteCode("abc123"), true);
+  assert.equal(isCompleteCode("ABC12"), false);
+});
+
+test("labels cover every state the client can display", () => {
+  assert.equal(roleLabel("hunter"), "Hunter");
+  assert.equal(roleLabel("runner"), "Runner");
+  assert.equal(roleLabel(undefined), "Spectator");
+  assert.equal(phaseLabel("lobby"), "Lobby");
+  assert.equal(phaseLabel("running"), "Hunt in progress");
+  assert.equal(phaseLabel("ended"), "Session over");
+  assert.equal(outcomeLabel("runnersSurvived"), "Runners survived");
+  assert.equal(outcomeLabel("allRunnersCaptured"), "Hunters win");
+  assert.equal(outcomeLabel("aborted"), "Session ended");
+  assert.equal(outcomeLabel("undecided"), "In progress");
+});
+
+test("position captions distinguish live, revealed and hidden", () => {
+  assert.equal(describePosition(null), "position hidden");
+  assert.equal(describePosition({ hasPosition: false }), "position hidden");
+  assert.equal(describePosition({ hasPosition: true, positionIsLive: true }), "live");
+  assert.equal(
+    describePosition({ hasPosition: true, positionIsLive: false, positionAgeSeconds: 0.4 }),
+    "revealed just now"
+  );
+  assert.equal(
+    describePosition({ hasPosition: true, positionIsLive: false, positionAgeSeconds: 42.6 }),
+    "revealed 43 s ago"
+  );
+});
+
+test("counts are pluralised for the end screen", () => {
+  assert.equal(countLabel(1, "hunter"), "1 hunter");
+  assert.equal(countLabel(2, "hunter"), "2 hunters");
+  assert.equal(countLabel(0, "hunter"), "0 hunters");
+  assert.equal(countLabel(1, "reveal"), "1 reveal");
+  assert.equal(countLabel(1, "runner", "runners"), "1 runner");
+  assert.equal(countLabel(Number.NaN, "hunter"), "0 hunters");
+});
+
+test("player summaries separate runners, hunters and eliminated players", () => {
+  const summary = summarisePlayers([
+    { role: "runner", state: "active" },
+    { role: "hunter", state: "active" },
+    { role: "runner", state: "out" },
+    { role: "hunter", state: "converted" },
+  ]);
+  assert.deepEqual(summary, { runners: 1, hunters: 2, out: 1, total: 4 });
+  assert.deepEqual(summarisePlayers([]), { runners: 0, hunters: 0, out: 0, total: 0 });
+  assert.deepEqual(summarisePlayers(undefined), { runners: 0, hunters: 0, out: 0, total: 0 });
+});
+
+test("map points are clamped to the edge of the play area", () => {
+  assert.deepEqual(toMapPoint(0, 0, 100), { mx: 0, my: 0 });
+  assert.deepEqual(toMapPoint(100, 50, 100), { mx: 1, my: -0.5 });
+  assert.deepEqual(toMapPoint(500, -500, 100), { mx: 1, my: 1 });
+  assert.deepEqual(toMapPoint(-500, 500, 100), { mx: -1, my: -1 });
+});
+
+test("the event log survives a poll that carries no new events", () => {
+  const first = mergeEventLog([], [
+    { seq: 1, message: "Session created." },
+    { seq: 2, message: "Session started." },
+  ]);
+  assert.deepEqual(first.map((event) => event.seq), [1, 2]);
+
+  // The server returns only events newer than lastSeq, so a quiet poll is an empty delta. The
+  // log the player is reading must survive it.
+  const second = mergeEventLog(first, []);
+  assert.deepEqual(second.map((event) => event.message), ["Session created.", "Session started."]);
+  assert.deepEqual(mergeEventLog(first, undefined).length, 2);
+});
+
+test("deltas are merged without duplicates and kept in order", () => {
+  const merged = mergeEventLog([{ seq: 2, message: "b" }], [
+    { seq: 3, message: "c" },
+    { seq: 1, message: "a" },
+    { seq: 3, message: "c" },
+  ]);
+  assert.deepEqual(merged.map((event) => event.seq), [1, 2, 3]);
+  assert.deepEqual(merged.map((event) => event.message), ["a", "b", "c"]);
+});
+
+test("the event log is bounded so a long session cannot grow it forever", () => {
+  const events = Array.from({ length: 50 }, (_, index) => ({ seq: index + 1, message: "e" }));
+  const merged = mergeEventLog([], events, 10);
+  assert.equal(merged.length, 10);
+  assert.deepEqual(merged.at(-1), { seq: 50, message: "e" });
+  assert.deepEqual(merged[0], { seq: 41, message: "e" });
+});
+
+test("the browser projection matches the server projection exactly", () => {
+  const origin = { lat: 53.81083, lon: -1.56111 };
+  for (const point of [
+    { lat: 53.812, lon: -1.559 },
+    { lat: 53.809, lon: -1.564 },
+    { lat: 53.81083, lon: -1.56111 },
+  ]) {
+    const expected = serverToLocalMetres(origin, point);
+    const actual = toLocalMetres(origin.lat, origin.lon, point.lat, point.lon);
+    assert.ok(Math.abs(expected.x - actual.x) < 1e-9, "x differs from the server projection");
+    assert.ok(Math.abs(expected.y - actual.y) < 1e-9, "y differs from the server projection");
+  }
+});
+
+test("the simulated position stays inside the play area", () => {
+  const area = { centerLat: 53.81083, centerLon: -1.56111, radiusMetres: 280 };
+  for (const seconds of [0, 15, 45, 90, 300]) {
+    const position = simulatedPosition(area, seconds);
+    const metres = distanceMetres({ lat: area.centerLat, lon: area.centerLon }, position);
+    assert.ok(metres <= area.radiusMetres, `simulated point ${metres} m away is outside the area`);
+    assert.equal(position.accuracy, 5);
+  }
+});
+
+// ------------------------------------------------------------------ static files
+
+test("the browser client is served at /play", async () => {
+  const response = await api("/play");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /text\/html/);
+  assert.match(response.text, /Leodis: Outbreak/);
+  assert.match(response.text, /\/play\/app\.js/);
+});
+
+test("the client scripts are served as javascript", async () => {
+  const app = await api("/play/app.js");
+  assert.equal(app.status, 200);
+  assert.match(app.headers.get("content-type"), /javascript/);
+  assert.match(app.text, /onJoin/);
+
+  const core = await api("/play/core.js");
+  assert.equal(core.status, 200);
+  assert.match(core.headers.get("content-type"), /javascript/);
+  assert.match(core.text, /export function formatClock/);
+});
+
+test("unknown client paths are a clean 404", async () => {
+  const response = await api("/play/nope.js");
+  assert.equal(response.status, 404);
+  assert.equal(response.json.ok, false);
+  assert.equal(response.json.error.code, "not_found");
+});
+
+// ------------------------------------------------------------------ contract
+
+test("the exact sequence the browser performs returns what it renders", async () => {
+  const created = await api("/v1/sessions", { method: "POST", body: {} });
+  assert.equal(created.status, 201, created.text);
+  const { code, organiserToken } = created.json;
+
+  const joined = await api(`/v1/sessions/${code}/join`, { method: "POST", body: { name: "Browser" } });
+  assert.equal(joined.status, 201, joined.text);
+  const playerToken = joined.json.playerToken;
+
+  const started = await api(`/v1/sessions/${code}/start`, {
+    method: "POST",
+    body: { practice: true },
+    token: organiserToken,
+  });
+  assert.equal(started.status, 200, started.text);
+
+  const synced = await api("/v1/sync", {
+    method: "POST",
+    body: { code, lastSeq: 0, waitMs: 0, position: { lat: 53.8109, lon: -1.5612, accuracy: 8 } },
+    token: playerToken,
+  });
+  assert.equal(synced.status, 200, synced.text);
+
+  const snapshot = synced.json.snapshot;
+  assert.equal(snapshot.code, code);
+  assert.equal(snapshot.phase, "running");
+  assert.equal(typeof snapshot.remainingSeconds, "number");
+  assert.equal(typeof snapshot.secondsUntilNextReveal, "number");
+  assert.equal(typeof snapshot.elapsedSeconds, "number");
+  assert.equal(typeof snapshot.revealsPublished, "number");
+  assert.ok(Array.isArray(snapshot.events));
+  assert.ok(Array.isArray(snapshot.players));
+  assert.ok(snapshot.area && typeof snapshot.area.centerLat === "number");
+  assert.ok(snapshot.you && typeof snapshot.you.role === "string");
+
+  const me = snapshot.players.find((player) => player.you);
+  assert.ok(me, "the snapshot must include the caller");
+  assert.equal(me.hasPosition, true);
+  assert.equal(me.positionIsLive, true);
+  assert.equal(typeof me.position.lat, "number");
+  assert.equal(typeof me.position.lon, "number");
+
+  // The HUD and map only read fields that are present and non-null.
+  for (const player of snapshot.players) {
+    assert.equal(typeof player.hasPosition, "boolean");
+    assert.equal(typeof player.positionIsLive, "boolean");
+    assert.equal(typeof player.positionAgeSeconds, "number");
+    if (player.hasPosition) {
+      assert.equal(typeof player.position.lat, "number");
+      assert.equal(typeof player.position.lon, "number");
+    }
+  }
+});
+
+test("a second browser sees the first player in the lobby", async () => {
+  const created = await api("/v1/sessions", { method: "POST", body: {} });
+  const code = created.json.code;
+
+  const first = await api(`/v1/sessions/${code}/join`, { method: "POST", body: { name: "One" } });
+  const second = await api(`/v1/sessions/${code}/join`, { method: "POST", body: { name: "Two" } });
+  assert.equal(first.status, 201);
+  assert.equal(second.status, 201);
+
+  const synced = await api("/v1/sync", {
+    method: "POST",
+    body: { code, lastSeq: 0, waitMs: 0 },
+    token: second.json.playerToken,
+  });
+
+  const names = synced.json.snapshot.players.map((player) => player.name).sort();
+  assert.deepEqual(names, ["One", "Two"]);
+  assert.equal(synced.json.snapshot.phase, "lobby");
+});

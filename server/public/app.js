@@ -1,0 +1,514 @@
+// Browser client for the Leodis: Outbreak server. This is the same HTTP contract the Unity
+// client uses, so a browser play test exercises the real server, not a mock.
+
+import {
+  formatClock,
+  toLocalMetres,
+  toMapPoint,
+  roleLabel,
+  phaseLabel,
+  outcomeLabel,
+  describePosition,
+  summarisePlayers,
+  simulatedPosition,
+  normaliseCode,
+  isCompleteCode,
+  countLabel,
+  mergeEventLog,
+} from "./core.js";
+
+const $ = (id) => document.getElementById(id);
+
+const els = {
+  status: $("status"),
+  home: $("screen-home"),
+  lobby: $("screen-lobby"),
+  game: $("screen-game"),
+  end: $("screen-end"),
+  name: $("name"),
+  code: $("code"),
+  join: $("join"),
+  host: $("host"),
+  homeNote: $("home-note"),
+  lobbyCode: $("lobby-code"),
+  lobbyPlayers: $("lobby-players"),
+  lobbyNote: $("lobby-note"),
+  start: $("start"),
+  leave: $("leave"),
+  gamePhase: $("game-phase"),
+  gameTimer: $("game-timer"),
+  gameRole: $("game-role"),
+  mapPlayers: $("map-players"),
+  mapSelf: $("map-self"),
+  gameCaption: $("game-caption"),
+  events: $("events"),
+  simulate: $("simulate"),
+  endButton: $("end"),
+  endResult: $("end-result"),
+  endSummary: $("end-summary"),
+  back: $("back"),
+};
+
+const state = {
+  code: "",
+  organiserToken: "",
+  playerToken: "",
+  view: null,
+  seq: 0,
+  // The server sends only events newer than the last seq, so the client keeps its own log.
+  events: [],
+  polling: false,
+  pollTicket: 0,
+  area: null,
+  fix: null,
+  gpsNote: "",
+  simulate: false,
+  startedAt: Date.now(),
+};
+
+// ------------------------------------------------------------------ transport
+
+async function post(path, body, token) {
+  const headers = { "content-type": "application/json" };
+  if (token) headers.authorization = "Bearer " + token;
+
+  const response = await fetch(path, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body || {}),
+  });
+
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok) {
+    const message =
+      payload && payload.error && payload.error.message
+        ? payload.error.message
+        : "Request failed (" + response.status + ").";
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
+  }
+
+  return payload;
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// ------------------------------------------------------------------ screens
+
+function showScreen(target) {
+  for (const screen of [els.home, els.lobby, els.game, els.end]) {
+    screen.classList.toggle("hidden", screen !== target);
+  }
+}
+
+function setStatus(text, started) {
+  els.status.textContent = text;
+  els.status.classList.toggle("started", Boolean(started));
+}
+
+function setNote(element, text) {
+  element.textContent = text;
+}
+
+// ------------------------------------------------------------------ location
+
+let watchId = null;
+
+function startGeolocation() {
+  if (!navigator.geolocation) {
+    state.gpsNote = "This browser has no location support. Turn on Simulate.";
+    return;
+  }
+
+  if (watchId !== null) return;
+
+  watchId = navigator.geolocation.watchPosition(
+    (position) => {
+      state.fix = {
+        lat: position.coords.latitude,
+        lon: position.coords.longitude,
+        accuracy: Math.round(position.coords.accuracy || 0),
+      };
+      state.gpsNote = "";
+    },
+    (error) => {
+      state.gpsNote =
+        error.code === 1
+          ? "Location permission denied. Allow it in Settings, or turn on Simulate."
+          : "Waiting for a GPS fix.";
+    },
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
+  );
+}
+
+function currentPosition() {
+  if (state.simulate && state.area) {
+    const elapsed = Math.floor((Date.now() - state.startedAt) / 1000) % 3600;
+    return simulatedPosition(state.area, elapsed);
+  }
+
+  if (!state.fix) return null;
+  return { lat: state.fix.lat, lon: state.fix.lon, accuracy: state.fix.accuracy };
+}
+
+// ------------------------------------------------------------------ polling
+
+function stopPolling() {
+  state.polling = false;
+  state.pollTicket += 1;
+  if (watchId !== null && navigator.geolocation) {
+    navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+  }
+}
+
+function startPolling() {
+  if (state.polling) return;
+  state.polling = true;
+  const ticket = ++state.pollTicket;
+  void pollLoop(ticket);
+}
+
+async function pollLoop(ticket) {
+  try {
+    while (state.polling && ticket === state.pollTicket) {
+      const body = { code: state.code, lastSeq: state.seq, waitMs: 2000 };
+      const position = currentPosition();
+      if (position) body.position = position;
+
+      let payload;
+      try {
+        payload = await post("/v1/sync", body, state.playerToken);
+      } catch (error) {
+        if (ticket !== state.pollTicket) return;
+        if (error.status === 401) {
+          stopPolling();
+          showScreen(els.home);
+          setStatus("Session ended");
+          return;
+        }
+        setNote(els.homeNote, error.message);
+        await sleep(2000);
+        continue;
+      }
+
+      if (ticket !== state.pollTicket) return;
+
+      const snapshot = payload && payload.snapshot;
+      if (snapshot) {
+        state.seq = snapshot.seq;
+        state.events = mergeEventLog(state.events, snapshot.events);
+        render(snapshot);
+      }
+    }
+  } finally {
+    if (ticket === state.pollTicket) state.polling = false;
+  }
+}
+
+// ------------------------------------------------------------------ actions
+
+async function onJoin() {
+  const name = els.name.value.trim();
+  const code = normaliseCode(els.code.value);
+
+  if (!name) {
+    setNote(els.homeNote, "Enter your name first.");
+    return;
+  }
+
+  if (!isCompleteCode(code)) {
+    setNote(els.homeNote, "Session codes are six characters.");
+    return;
+  }
+
+  els.join.disabled = true;
+  startGeolocation();
+  setStatus("Joining " + code + "...");
+
+  try {
+    const joined = await post("/v1/sessions/" + code + "/join", { name });
+    state.code = code;
+    state.playerToken = joined.playerToken;
+    state.seq = 0;
+    state.events = [];
+    setNote(els.homeNote, "");
+    setStatus("Online");
+    showScreen(els.lobby);
+    startPolling();
+  } catch (error) {
+    setNote(els.homeNote, error.message);
+    setStatus("Ready");
+  } finally {
+    els.join.disabled = false;
+  }
+}
+
+async function onHost() {
+  const name = els.name.value.trim();
+  if (!name) {
+    setNote(els.homeNote, "Enter your name first.");
+    return;
+  }
+
+  els.host.disabled = true;
+  startGeolocation();
+  setStatus("Creating a session...");
+
+  try {
+    const created = await post("/v1/sessions", {});
+    const joined = await post("/v1/sessions/" + created.code + "/join", { name });
+
+    state.code = created.code;
+    state.organiserToken = created.organiserToken;
+    state.playerToken = joined.playerToken;
+    state.area = created.area;
+    state.seq = 0;
+    state.events = [];
+
+    els.lobbyCode.textContent = created.code;
+    els.start.classList.remove("hidden");
+    setNote(els.homeNote, "");
+    setStatus("Online");
+    showScreen(els.lobby);
+    startPolling();
+  } catch (error) {
+    setNote(els.homeNote, error.message);
+    setStatus("Ready");
+  } finally {
+    els.host.disabled = false;
+  }
+}
+
+async function onStart() {
+  if (!state.organiserToken) return;
+
+  els.start.disabled = true;
+  setNote(els.lobbyNote, "Starting...");
+
+  try {
+    // Fewer than two players means a solo practice session: no hunters are assigned.
+    const players = state.view && state.view.players ? state.view.players.length : 1;
+    await post("/v1/sessions/" + state.code + "/start", { practice: players < 2 }, state.organiserToken);
+    setNote(els.lobbyNote, "Started.");
+  } catch (error) {
+    setNote(els.lobbyNote, error.message);
+  } finally {
+    els.start.disabled = false;
+  }
+}
+
+async function onEnd() {
+  if (state.organiserToken) {
+    els.endButton.disabled = true;
+    try {
+      await post("/v1/sessions/" + state.code + "/end", {}, state.organiserToken);
+    } catch (error) {
+      setNote(els.gameCaption, error.message);
+    } finally {
+      els.endButton.disabled = false;
+    }
+    return;
+  }
+
+  leaveSession();
+  setStatus("Left the game");
+}
+
+function leaveSession() {
+  stopPolling();
+  state.code = "";
+  state.organiserToken = "";
+  state.playerToken = "";
+  state.view = null;
+  state.seq = 0;
+  state.events = [];
+  state.area = null;
+  els.start.classList.add("hidden");
+  els.lobbyPlayers.replaceChildren();
+  els.events.replaceChildren();
+  els.mapPlayers.replaceChildren();
+  setStatus("Ready");
+  showScreen(els.home);
+}
+
+function onBack() {
+  leaveSession();
+  setNote(els.homeNote, "");
+}
+
+// ------------------------------------------------------------------ rendering
+
+function render(snapshot) {
+  state.view = snapshot;
+  state.area = snapshot.area || state.area;
+
+  if (snapshot.phase === "lobby") {
+    renderLobby(snapshot);
+    showScreen(els.lobby);
+    return;
+  }
+
+  renderGame(snapshot);
+
+  if (snapshot.phase === "ended") {
+    renderEnd(snapshot);
+    showScreen(els.end);
+    return;
+  }
+
+  showScreen(els.game);
+}
+
+function renderLobby(snapshot) {
+  els.lobbyCode.textContent = snapshot.code;
+
+  if (els.lobbyPlayers.childElementCount !== snapshot.players.length) {
+    els.lobbyPlayers.replaceChildren();
+    for (const player of snapshot.players) {
+      const item = document.createElement("li");
+      const name = document.createElement("span");
+      name.textContent = player.name + (player.you ? " (you)" : "");
+      if (player.you) name.className = "you";
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = roleLabel(player.role);
+      item.append(name, tag);
+      els.lobbyPlayers.append(item);
+    }
+  }
+
+  const summary = summarisePlayers(snapshot.players);
+  const waiting = summary.total === 1 ? "Waiting for more players." : summary.total + " players ready.";
+  setNote(els.lobbyNote, state.organiserToken ? waiting + " Start when everyone has joined." : waiting);
+
+  if (state.organiserToken) {
+    els.start.classList.toggle("hidden", snapshot.phase !== "lobby");
+  }
+}
+
+function renderGame(snapshot) {
+  els.gamePhase.textContent = phaseLabel(snapshot.phase);
+  els.gameTimer.textContent = formatClock(snapshot.remainingSeconds);
+  els.gameTimer.classList.toggle("urgent", snapshot.remainingSeconds <= 30 && snapshot.phase === "running");
+
+  const you = snapshot.players.find((player) => player.you);
+  els.gameRole.textContent = you ? "You are a " + roleLabel(you.role).toLowerCase() : "Spectating";
+
+  renderMap(snapshot, you);
+  renderEvents();
+
+  const parts = [];
+  if (you) parts.push("Your position: " + describePosition(you));
+  if (!state.simulate && state.gpsNote) parts.push(state.gpsNote);
+  if (state.simulate) parts.push("Simulated position is on.");
+  // The number and unit stay together so a narrow screen never wraps "s." onto its own line.
+  parts.push(
+    snapshot.secondsUntilNextReveal > 0
+      ? "Next reveal in " + Math.ceil(snapshot.secondsUntilNextReveal) + "\u00A0s."
+      : ""
+  );
+  setNote(els.gameCaption, parts.filter(Boolean).join(" "));
+
+  els.endButton.textContent = state.organiserToken ? "End session" : "Leave game";
+}
+
+function renderMap(snapshot, you) {
+  const area = snapshot.area || state.area || { centerLat: 53.81083, centerLon: -1.56111, radiusMetres: 280 };
+  const radius = area.radiusMetres || 280;
+
+  els.mapPlayers.replaceChildren();
+
+  for (const player of snapshot.players) {
+    if (!player.hasPosition || !player.position) continue;
+    if (player.you) {
+      const local = toLocalMetres(area.centerLat, area.centerLon, player.position.lat, player.position.lon);
+      const point = toMapPoint(local.x, local.y, radius);
+      els.mapSelf.setAttribute("cx", (point.mx * 100).toFixed(1));
+      els.mapSelf.setAttribute("cy", (point.my * 100).toFixed(1));
+      continue;
+    }
+
+    const local = toLocalMetres(area.centerLat, area.centerLon, player.position.lat, player.position.lon);
+    const point = toMapPoint(local.x, local.y, radius);
+
+    const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    dot.setAttribute("cx", (point.mx * 100).toFixed(1));
+    dot.setAttribute("cy", (point.my * 100).toFixed(1));
+    dot.setAttribute("r", player.role === "hunter" ? "4" : "3.5");
+    dot.setAttribute("class", player.role === "hunter" ? "hunter" : "runner");
+    els.mapPlayers.append(dot);
+  }
+
+  if (you && you.hasPosition && you.position) {
+    const local = toLocalMetres(area.centerLat, area.centerLon, you.position.lat, you.position.lon);
+    const point = toMapPoint(local.x, local.y, radius);
+    els.mapSelf.setAttribute("cx", (point.mx * 100).toFixed(1));
+    els.mapSelf.setAttribute("cy", (point.my * 100).toFixed(1));
+  }
+}
+
+function renderEvents() {
+  const lines = state.events.slice(-6).reverse().map((event) => formatClock(event.at) + "  " + event.message);
+
+  if (lines.length === 0) {
+    els.events.replaceChildren();
+    return;
+  }
+
+  if (els.events.childElementCount !== lines.length) {
+    els.events.replaceChildren();
+    for (const line of lines) {
+      const item = document.createElement("li");
+      item.textContent = line;
+      els.events.append(item);
+    }
+    return;
+  }
+
+  for (let i = 0; i < lines.length; i++) {
+    els.events.children[i].textContent = lines[i];
+  }
+}
+
+function renderEnd(snapshot) {
+  els.endResult.textContent = outcomeLabel(snapshot.outcome);
+
+  const summary = summarisePlayers(snapshot.players);
+  els.endSummary.textContent =
+    formatClock(snapshot.elapsedSeconds) +
+    " played, " +
+    countLabel(summary.hunters, "hunter") +
+    ", " +
+    countLabel(summary.runners, "runner") +
+    " still free, " +
+    countLabel(snapshot.revealsPublished, "reveal") +
+    ".";
+}
+
+// ------------------------------------------------------------------ wiring
+
+els.join.addEventListener("click", () => void onJoin());
+els.host.addEventListener("click", () => void onHost());
+els.start.addEventListener("click", () => void onStart());
+els.endButton.addEventListener("click", () => void onEnd());
+els.leave.addEventListener("click", () => {
+  leaveSession();
+});
+els.back.addEventListener("click", onBack);
+els.simulate.addEventListener("change", () => {
+  state.simulate = els.simulate.checked;
+  if (state.simulate) startGeolocation();
+});
+els.code.addEventListener("input", () => {
+  els.code.value = normaliseCode(els.code.value);
+});
+
+showScreen(els.home);

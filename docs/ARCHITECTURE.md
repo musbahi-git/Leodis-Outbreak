@@ -64,15 +64,32 @@ needs no build step. `docs/SERVER.md` is the API reference and the deployment gu
 - `src/session.js` — the game engine. Join, start, tag, tick, reveal, boundary eliminations,
   anti-teleport checks, per-viewer snapshots, JSON round-tripping.
 - `src/store.js` — sessions in memory, periodic atomic snapshot to `DATA_DIR/state.json`.
-- `src/http.js` — JSON API plus a small HTML status page. `POST /v1/sync` is a long poll: if
+- `src/http.js` — JSON API, a small HTML status page, and the browser client at `/play`. `POST /v1/sync` is a long poll: if
   nothing has changed it holds the request for up to 25 s, so the lobby and HUD update the
   moment something happens without polling in a tight loop.
 - `src/index.js` — wiring, tick loop, persistence loop, graceful shutdown.
-- `test/` — 42 tests covering geometry, the session engine and the HTTP API.
+- `public/` — the browser play client: `index.html`, `app.js` and a dependency-free `core.js` of
+  pure helpers. Served from the same origin as the API by an explicit three-path allow-list, so
+  there is no CORS layer and no separate front-end deployment.
+- `test/` — 59 tests covering geometry, the session engine, the HTTP API and the browser client.
 - `tools/loadtest.js` — simulated players for load checks.
 
 Sessions live in one process. There is no shared store, so the service must run as a single
 instance until that changes.
+
+## Two clients, one contract
+
+The Unity client and the browser client are both thin renderers of the same snapshots. Neither
+decides a role, a reveal, a capture or a boundary elimination; they send position and intent and
+draw what comes back. That is deliberate: the browser client is not a prototype with its own
+rules, it is a second user of the production API, so testing it exercises the server the Unity
+client will talk to. `test/webclient.test.js` pins the parts of the contract the page depends on,
+including the request sequence it performs.
+
+The browser client keeps its own event log because `POST /v1/sync` returns only events newer
+than the caller's `lastSeq`; a snapshot's `events` array is a delta, not the whole history. Unity
+does the same. A client that replaced its log with each delta would blank the log on the next
+quiet poll.
 
 ## Client networking
 

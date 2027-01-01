@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B1320">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Leodis: Outbreak</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b1320;
+    --raised: #121d2e;
+    --line: rgba(243, 241, 234, 0.16);
+    --text: #f3f1ea;
+    --muted: rgba(243, 241, 234, 0.62);
+    --accent: #c8102e;
+    --runner: #fdc740;
+    --hunter: #db2b3d;
+    --self: #84dbff;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app {
+    max-width: 520px;
+    margin: 0 auto;
+    padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-height: 100vh;
+  }
+
+  .eyebrow {
+    margin: 0;
+    font-size: 13px;
+    letter-spacing: 0.28em;
+    color: var(--muted);
+  }
+
+  h1 {
+    margin: 2px 0 8px;
+    font-size: 40px;
+    line-height: 1.05;
+    letter-spacing: -0.01em;
+  }
+
+  h2 { margin: 0 0 8px; font-size: 28px; }
+
+  .status {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 600;
+  }
+
+  .status.started { color: var(--runner); }
+
+  .screen { display: flex; flex-direction: column; gap: 12px; }
+  .hidden { display: none !important; }
+
+  label { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+
+  input[type="text"] {
+    width: 100%;
+    padding: 16px 18px;
+    font-size: 20px;
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    appearance: none;
+  }
+
+  input[type="text"]:focus { outline: 2px solid var(--self); outline-offset: 1px; }
+
+  button {
+    width: 100%;
+    padding: 18px;
+    font-size: 19px;
+    font-weight: 600;
+    font-family: inherit;
+    color: var(--text);
+    background: var(--accent);
+    border: 0;
+    border-radius: 14px;
+    cursor: pointer;
+  }
+
+  button.ghost {
+    background: transparent;
+    border: 1px solid var(--line);
+    font-weight: 500;
+  }
+
+  button:active { transform: scale(0.985); }
+  button:disabled { opacity: 0.45; }
+
+  .note { margin: 0; font-size: 15px; color: var(--muted); min-height: 22px; }
+
+  .label { margin: 4px 0 0; font-size: 12px; letter-spacing: 0.18em; color: var(--muted); }
+
+  .code {
+    margin: 0;
+    font-size: 44px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    color: var(--runner);
+  }
+
+  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+
+  #lobby-players li {
+    display: flex;
+    justify-content: space-between;
+    padding: 12px 14px;
+    background: var(--raised);
+    border-radius: 12px;
+    font-size: 16px;
+  }
+
+  #lobby-players .tag { color: var(--muted); font-size: 14px; }
+  #lobby-players .you { color: var(--self); }
+
+  .row { display: flex; justify-content: space-between; align-items: baseline; font-size: 17px; }
+  #game-timer { font-variant-numeric: tabular-nums; font-size: 26px; font-weight: 700; }
+  #game-timer.urgent { color: var(--hunter); }
+  #game-role { margin: 0; color: var(--muted); }
+
+  #map {
+    width: 100%;
+    aspect-ratio: 1;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+  }
+
+  #map .area { fill: rgba(132, 219, 255, 0.06); stroke: rgba(132, 219, 255, 0.35); stroke-width: 1; }
+  #map .ring { fill: none; stroke: rgba(253, 199, 64, 0.5); stroke-width: 1.5; }
+  #map .runner { fill: var(--runner); }
+  #map .hunter { fill: var(--hunter); }
+  #map .self { fill: var(--self); }
+  #map .label-text { fill: var(--muted); font-size: 7px; text-anchor: middle; }
+
+  .events { gap: 4px; font-size: 14px; color: var(--muted); }
+  .events li:first-child { color: var(--text); }
+
+  .toggle { display: flex; align-items: center; gap: 10px; font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--muted); }
+  .toggle input { width: 20px; height: 20px; accent-color: var(--self); }
+
+  @media (min-width: 480px) { h1 { font-size: 48px; } }
+</style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <p class="eyebrow">LEODIS</p>
+    <h1>Outbreak</h1>
+    <p class="status" id="status">Ready</p>
+  </header>
+
+  <section class="screen" id="screen-home">
+    <label for="name">Your name</label>
+    <input id="name" type="text" maxlength="24" autocomplete="nickname" placeholder="Your name">
+    <label for="code">Session code</label>
+    <input id="code" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABC123">
+    <button id="join">Join a game</button>
+    <button id="host" class="ghost">Host a game</button>
+    <p class="note" id="home-note">Online play uses your location. Nothing is stored on the server beyond your display name.</p>
+  </section>
+
+  <section class="screen hidden" id="screen-lobby">
+    <p class="label">SESSION CODE</p>
+    <p class="code" id="lobby-code">------</p>
+    <p class="label">PLAYERS</p>
+    <ul id="lobby-players"></ul>
+    <button id="start" class="hidden">Start the hunt</button>
+    <p class="note" id="lobby-note">Waiting for players.</p>
+    <button id="leave" class="ghost">Leave</button>
+  </section>
+
+  <section class="screen hidden" id="screen-game">
+    <div class="row">
+      <span id="game-phase">Hunt in progress</span>
+      <span id="game-timer">0:00</span>
+    </div>
+    <p id="game-role">You are a runner</p>
+    <svg id="map" viewBox="-100 -100 200 200" role="img" aria-label="Play area map">
+      <circle class="area" cx="0" cy="0" r="100"></circle>
+      <g id="map-players"></g>
+      <circle class="self" id="map-self" cx="0" cy="0" r="4"></circle>
+    </svg>
+    <p class="note" id="game-caption">Waiting for a position.</p>
+    <ul class="events" id="events"></ul>
+    <label class="toggle"><input type="checkbox" id="simulate"> Simulate my location</label>
+    <button id="end" class="ghost">End session</button>
+  </section>
+
+  <section class="screen hidden" id="screen-end">
+    <h2 id="end-result">Session over</h2>
+    <p class="note" id="end-summary"></p>
+    <button id="back">Back to start</button>
+  </section>
+</main>
+<script type="module" src="/play/app.js"></script>
+</body>
+</html>

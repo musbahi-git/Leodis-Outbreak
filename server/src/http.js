@@ -4,6 +4,7 @@
 // UnityWebRequest handles this identically on iOS, Android and in the editor, which removes a
 // whole class of plugin and networking problems on device.
 
+import { readFile } from "node:fs/promises";
 import { STATUS_CODES } from "node:http";
 import { MAX_PLAYERS, PHASE, SessionError } from "./session.js";
 import { isValidSessionCode } from "./tokens.js";
@@ -13,6 +14,26 @@ const MAX_WAIT_MS = 25000;
 const MAX_SESSIONS = 500;
 const SERVICE_NAME = "leodis-outbreak-server";
 const SERVICE_VERSION = "1.0.0";
+
+// The browser client is served from the same origin as the API, so there is no CORS setup and
+// no second deployment. An explicit allowlist rather than a directory handler: nothing outside
+// these three files can ever be requested.
+const STATIC_FILES = new Map([
+  ["/play", ["public/index.html", "text/html; charset=utf-8"]],
+  ["/play/index.html", ["public/index.html", "text/html; charset=utf-8"]],
+  ["/play/app.js", ["public/app.js", "text/javascript; charset=utf-8"]],
+  ["/play/core.js", ["public/core.js", "text/javascript; charset=utf-8"]],
+]);
+
+async function sendFile(res, relativePath, contentType) {
+  const body = await readFile(new URL("../" + relativePath, import.meta.url));
+  res.writeHead(200, {
+    "content-type": contentType,
+    "content-length": Buffer.byteLength(body),
+    "cache-control": "no-cache",
+  });
+  res.end(body);
+}
 
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
@@ -118,7 +139,7 @@ function statusPage({ sessions, now }) {
 <body><h1>Leodis: Outbreak server</h1>
 <p>Online. ${sessions.length} active session${sessions.length === 1 ? "" : "s"}, ${totalPlayers} player${totalPlayers === 1 ? "" : "s"}.</p>
 <table><thead><tr><th>Phase</th><th>Sessions</th><th>Players</th></tr></thead><tbody>${rows || '<tr><td colspan="3">No sessions yet.</td></tr>'}</tbody></table>
-<p style="margin-top:16px">Health: <code>/healthz</code> &middot; ${new Date(now).toISOString()}</p>
+<p style="margin-top:16px">Play: <a href="/play" style="color:#84dbff">/play</a> &middot; Health: <code>/healthz</code> &middot; ${new Date(now).toISOString()}</p>
 </body></html>`;
 }
 
@@ -145,6 +166,12 @@ export function createHandler({ store, now = Date.now, log = () => {} }) {
         "access-control-max-age": "86400",
       });
       res.end();
+      return;
+    }
+
+    if (method === "GET" && STATIC_FILES.has(path)) {
+      const [file, contentType] = STATIC_FILES.get(path);
+      await sendFile(res, file, contentType);
       return;
     }
 

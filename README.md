@@ -17,16 +17,21 @@ Captured runners become hunters.
 | Unity project, Git, GitHub, Build Automation linked | Done |
 | Bootstrap screen (title, `Ready` → `Started`) | Done, rebuilt on UI Toolkit |
 | On-device demo mode with synthetic players, reveals, captures, stylised 2D map | Implemented, awaiting device test |
-| Authoritative game server (42 tests, 250-player local load test) | Done, not deployed |
+| Authoritative game server (59 tests, 300-player local load test) | Done, not deployed |
+| Browser play client at `/play`, served by the game server | Working: hosted, joined, started, played and ended in a real browser |
+| Server tests in GitHub Actions (Node 20 and 22) | Added, runs on push |
 | Unity online client: host/join, GPS, long-poll sync, practice mode | Written, not compiled or device-tested |
+| Android build: one-click APK menu, see `docs/ANDROID-RELEASE.md` | Ready, needs Unity with Android Build Support installed |
 | Server deployed with a public URL | Blocked on a hosting account |
 | First Android cloud build | Next |
 | First iOS cloud build | Blocked on Apple Developer Program enrolment, see `docs/IOS-RELEASE.md` |
 | Map experiment (Cesium vs stylised) | Later, see `docs/ROADMAP.md` |
 
 Nothing in the online path has run on a phone yet, and the Unity project has not been compiled
-since the networking code was added. Treat it as ready for its first editor compile, not as
-proven.
+since the networking code was added. The browser client at `/play` has been driven end to end in
+Chrome — hosted, joined from a second tab, started, location simulated, ended — so the server and
+the HTTP contract it shares with Unity are exercised. Treat the Unity client as ready for its
+first editor compile, not as proven.
 
 ## Tech
 
@@ -59,7 +64,10 @@ Assets/_Project/
   UI/Bootstrap.uxml / .uss      interface layout and styling
   UI/LeodisTheme.tss            UI Toolkit theme (imports the default runtime theme)
   Fonts/SourceSerif4.ttf        Source Serif 4 (OFL), stand-in for the University of Leeds serif
-server/                         game server (Node.js, no dependencies) and its tests
+server/                         game server (Node.js, no dependencies), browser client and tests
+  public/                       browser play client served at /play
+  test/                         unit, API and browser-client tests
+.github/workflows/              server test CI
 docs/                           architecture, server API, roadmap, decisions, workflow, iOS release
 ```
 
@@ -75,14 +83,20 @@ docs/                           architecture, server API, roadmap, decisions, wo
 4. **Leodis > Setup > Validate Project Settings** reports identifier, orientation and scene problems.
 5. **Leodis > Setup > Apply iOS Player Settings** writes the location permission text and can be
    used as a Build Automation pre-build step.
+6. **Leodis > Build > Android APK** writes `Builds/Android/LeodisOutbreak.apk` once Android Build
+   Support is installed. **Leodis > Build > iOS Xcode Project** does the same for iOS.
 
 ### The server
 
 ```bash
 cd server
-node --test test/        # 42 tests
+node --test test/        # 59 tests
 node src/index.js        # http://localhost:8080
 ```
+
+Open <http://localhost:8080/play> for the browser client: enter a name, host a game, and the
+six-character code appears in the lobby. It is served by the game server itself, so it needs no
+separate deployment and no App Store or signing step.
 
 Then set the server address on the `App` object in the Bootstrap scene (**Server Url Override**),
 or change `GameConfig.DefaultServerUrl`. Host a game to get a six-character code, and join that
@@ -98,6 +112,7 @@ a local server reached over the LAN. `docs/SERVER.md` covers both, including dep
 - `docs/ARCHITECTURE.md` — how the app and server are structured and why hidden runner positions never leave the server.
 - `docs/SERVER.md` — API reference, configuration, deployment and load-test numbers.
 - `docs/IOS-RELEASE.md` — the exact Apple account, signing and install steps, and what they cost.
+- `docs/ANDROID-RELEASE.md` — the APK build routes, install steps and cleartext-HTTP note.
 - `docs/ROADMAP.md` — checkpoints from the project brief, in order.
 - `docs/DECISIONS.md` — decisions taken so far, with reasons.
 - `docs/WORKFLOW.md` — Git, cloud build and iOS/Android signing workflow.

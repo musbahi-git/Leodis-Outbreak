@@ -5,13 +5,15 @@ dependencies**, so it runs anywhere Node 20 runs and needs no build step.
 
 The server owns the truth: roles, timers, reveals, captures and boundary eliminations are all
 decided here, never on the phone. The Unity client sends its GPS position and its intent
-(`tag`) and renders whatever snapshot comes back.
+(`tag`) and renders whatever snapshot comes back. The same server also serves a browser play
+client at `/play`, so the game can be tried on any phone with a browser before an app build
+exists.
 
 ## Run it locally
 
 ```bash
 cd server
-node --test test/        # 42 tests
+node --test test/        # 59 tests
 node src/index.js        # listens on http://localhost:8080
 ```
 
@@ -20,6 +22,8 @@ Then check it is alive:
 ```bash
 curl -s localhost:8080/healthz
 ```
+
+Open <http://localhost:8080/play> for the browser client.
 
 Point the Unity client at it in one of two ways: edit `GameConfig.DefaultServerUrl`, or set
 the `Server Url Override` field on the `App` object in the Bootstrap scene. The phone must be
@@ -32,6 +36,30 @@ able to reach the address, so `localhost` only works in the Unity editor on the 
 default through App Transport Security, so for a local-only debug build either enable
 **Player Settings > Other Settings > Allow downloads over HTTP**, or put the server behind an
 HTTPS tunnel. A deployed server is HTTPS and needs neither.
+
+### The browser client
+
+`server/public/` holds a small client that the server itself serves:
+
+| Path | File | Purpose |
+| --- | --- | --- |
+| `/play` | `public/index.html` | Name entry, lobby, game screen with map and event log |
+| `/play/app.js` | `public/app.js` | DOM, geolocation, long-poll loop, rendering |
+| `/play/core.js` | `public/core.js` | Pure helpers (clock, projection, labels, event log) |
+
+Only those three paths are routed, from an explicit allow-list, and they are read from disk per
+request; a request for anything else under `/play` returns the normal JSON 404. Serving the client
+from the same origin as the API means there is no CORS configuration and no second deployment.
+
+The client speaks exactly the same HTTP contract as the Unity client (`POST /v1/sync` with
+`waitMs`, bearer player token, snapshot rendering), so a browser session exercises the real
+server. Location comes from `navigator.geolocation`; when the browser refuses permission, the
+**Simulate my location** checkbox sends a synthetic position instead, which is how the loop is
+tested on a desktop.
+
+`public/core.js` duplicates the small equirectangular projection in `src/geo.js` because the
+browser cannot import server modules. `test/webclient.test.js` asserts the two produce identical
+results, so the copy cannot drift unnoticed.
 
 ## Configuration
 
@@ -243,6 +271,26 @@ docker run -p 8080:8080 -e DATA_DIR=/data -v leodis-data:/data leodis-server
 - One instance only. Sessions are in memory and there is no cross-instance coordination, so do
   not scale this to multiple instances without adding a shared store.
 
+## Tests and continuous integration
+
+```bash
+cd server
+node --test test/
+```
+
+59 tests, no dependencies to install first:
+
+| File | Covers |
+| --- | --- |
+| `test/geo.test.js` | Distance, projection and coordinate rounding |
+| `test/session.test.js` | Roles, timers, reveals, captures, boundaries, persistence, the null-free snapshot |
+| `test/api.test.js` | Every route, bearer auth, error envelopes, the status page not leaking codes |
+| `test/webclient.test.js` | Client helpers, projection parity with `src/geo.js`, static file serving, and the exact request sequence the browser makes |
+
+`.github/workflows/server-tests.yml` runs the suite on Node 20 and 22 for every push and pull
+request that touches `server/`, then boots the real server, waits for `/healthz` and fetches
+`/play` and `/play/app.js`, so a missing static file or a start-up crash fails the build.
+
 ## Load behaviour
 
 `tools/loadtest.js` simulates players that join, start and then sync at 1 Hz with a wandering
@@ -253,5 +301,7 @@ node tools/loadtest.js 250 20     # 250 players for 20 seconds
 ```
 
 On the development machine, 250 players produced about 250 sync requests per second with zero
-errors, p50 6.9 ms, p95 38.4 ms and p99 100 ms. That covers the 250-player target for a single
-game on one instance. Treat these numbers as a local baseline, not a production guarantee.
+errors, p50 6.9 ms, p95 38.4 ms and p99 100 ms. A later run at 300 players for 20 seconds held
+300 sync requests per second with zero errors, p50 3.4 ms, p95 25.7 ms, p99 64.0 ms, a maximum of
+146 ms and about 50 MB of heap growth. That covers the 250-player target for a single game on one
+instance. Treat these numbers as a local baseline, not a production guarantee.
