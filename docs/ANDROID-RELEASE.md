@@ -27,9 +27,10 @@ The pre-build entry point, for Unity Build Automation, is:
 
 ## Verified local build — 1 January 2027
 
-`Builds/Android/LeodisOutbreak.apk` was built in batch mode with Unity 6000.6.8f1. It is 32,232,776
-bytes, SHA-256 `26BB8B85999AFE6AEF27108E842A051813AAEA60061A9066DB9884B468DE72F8`, and is ignored by
-Git. Android build-tools 36.0.0 reported:
+`Builds/Android/LeodisOutbreak.apk` was rebuilt in batch mode with Unity 6000.6.8f1 after the
+live-hunt screen-sleep change. It is 32,230,696 bytes, SHA-256
+`7BB5066FA119B6027C7D8254BF0449191205D9D92F53A4454AF9CB4C6F4C16D5`, and is ignored by Git.
+Android build-tools 36.0.0 reported:
 
 - Package `com.musbahi.leodisoutbreak`, version 0.1.0 (version code 1), label "Leodis: Outbreak".
 - Minimum SDK 26, target and compile SDK 36; launcher
