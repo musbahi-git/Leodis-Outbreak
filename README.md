@@ -32,11 +32,11 @@ Captured runners become hunters.
 | First iOS cloud build | Blocked on Apple Developer Program enrolment, see `docs/IOS-RELEASE.md` |
 | Cesium or authored 3D map inside Unity | Later; the browser client already uses real geodata, see `docs/ROADMAP.md` |
 
-Work is paused until the Apple Developer account is available, apart from the browser playtest,
-which stays live at <https://leodis-outbreak.onrender.com/play>. Render's free tier sleeps after
-15 idle minutes, so the first visit may take up to half a minute to wake. When work resumes, the
-next step is a signed iOS build (see `docs/IOS-RELEASE.md`), then device testing of the checklist
-in `docs/APP-SPEC.md`.
+Native iOS work is paused until the Apple Developer account is available. The browser playtest
+stays live at <https://leodis-outbreak.onrender.com/play>. Render's free tier sleeps after
+15 idle minutes, so the first visit may take up to half a minute to wake. The server and browser
+client remain under active development; the next native step is a signed iOS build (see
+`docs/IOS-RELEASE.md`), then device testing of the checklist in `docs/APP-SPEC.md`.
 
 Nothing in the Unity client has run on a phone or been visually reviewed on a device. The
 project compiles in batch mode: the headless logic check passes 299 checks, the UI contract

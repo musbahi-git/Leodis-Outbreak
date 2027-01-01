@@ -3,8 +3,9 @@
 Ordered checkpoints taken from the project brief. Each one should end with something that can
 be demonstrated. Do not let UI polish or architecture planning delay the next working build.
 
-Work is paused until the Apple Developer account is available. The browser playtest stays live at
-<https://leodis-outbreak.onrender.com/play>; everything else waits for the signed iOS build.
+Native iOS work is paused until the Apple Developer account is available. The browser playtest
+stays live at <https://leodis-outbreak.onrender.com/play>, and server work continues; native
+device steps wait for the signed iOS build.
 
 ## 0. Foundations — done
 
