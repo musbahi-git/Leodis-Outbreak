@@ -90,11 +90,20 @@ function requireBearer(req) {
 
 /** Short HTML page so a deployment can be checked in a phone browser in one tap. */
 function statusPage({ sessions, now }) {
-  const rows = sessions
-    .map(
-      (session) =>
-        `<tr><td>${session.code}</td><td>${session.phase}</td><td>${session.players}</td><td>${session.elapsedSeconds}s</td></tr>`
-    )
+  // Aggregate only. A session code is the only thing needed to join a private game and this
+  // page is reachable by anyone with the URL, so codes must never be listed here.
+  const byPhase = new Map();
+  let totalPlayers = 0;
+  for (const session of sessions) {
+    const entry = byPhase.get(session.phase) ?? { sessions: 0, players: 0 };
+    entry.sessions += 1;
+    entry.players += session.players;
+    totalPlayers += session.players;
+    byPhase.set(session.phase, entry);
+  }
+
+  const rows = [...byPhase.entries()]
+    .map(([phase, entry]) => `<tr><td>${phase}</td><td>${entry.sessions}</td><td>${entry.players}</td></tr>`)
     .join("");
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -107,8 +116,8 @@ function statusPage({ sessions, now }) {
  code{background:#141f30;padding:2px 6px;border-radius:4px}
 </style></head>
 <body><h1>Leodis: Outbreak server</h1>
-<p>Online. ${sessions.length} active session${sessions.length === 1 ? "" : "s"}.</p>
-<table><thead><tr><th>Code</th><th>Phase</th><th>Players</th><th>Elapsed</th></tr></thead><tbody>${rows || '<tr><td colspan="4">No sessions yet.</td></tr>'}</tbody></table>
+<p>Online. ${sessions.length} active session${sessions.length === 1 ? "" : "s"}, ${totalPlayers} player${totalPlayers === 1 ? "" : "s"}.</p>
+<table><thead><tr><th>Phase</th><th>Sessions</th><th>Players</th></tr></thead><tbody>${rows || '<tr><td colspan="3">No sessions yet.</td></tr>'}</tbody></table>
 <p style="margin-top:16px">Health: <code>/healthz</code> &middot; ${new Date(now).toISOString()}</p>
 </body></html>`;
 }

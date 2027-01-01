@@ -72,6 +72,14 @@ test("the root page is human readable", async () => {
   assert.match(response.text, /Leodis: Outbreak server/);
 });
 
+test("the root page never leaks session codes", async () => {
+  const created = await createSession({});
+  const response = await api("/");
+  assert.equal(response.status, 200);
+  assert.ok(!response.text.includes(created.code), "session code must not appear on the public page");
+  assert.match(response.text, /active session/);
+});
+
 test("a full session can be created, joined, played and ended", async () => {
   const created = await createSession({
     durationSeconds: 600,

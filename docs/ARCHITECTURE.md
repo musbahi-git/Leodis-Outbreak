@@ -68,7 +68,7 @@ needs no build step. `docs/SERVER.md` is the API reference and the deployment gu
   nothing has changed it holds the request for up to 25 s, so the lobby and HUD update the
   moment something happens without polling in a tight loop.
 - `src/index.js` — wiring, tick loop, persistence loop, graceful shutdown.
-- `test/` — 41 tests covering geometry, the session engine and the HTTP API.
+- `test/` — 42 tests covering geometry, the session engine and the HTTP API.
 - `tools/loadtest.js` — simulated players for load checks.
 
 Sessions live in one process. There is no shared store, so the service must run as a single

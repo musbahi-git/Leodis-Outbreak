@@ -17,7 +17,7 @@ Captured runners become hunters.
 | Unity project, Git, GitHub, Build Automation linked | Done |
 | Bootstrap screen (title, `Ready` → `Started`) | Done, rebuilt on UI Toolkit |
 | On-device demo mode with synthetic players, reveals, captures, stylised 2D map | Implemented, awaiting device test |
-| Authoritative game server (41 tests, 250-player local load test) | Done, not deployed |
+| Authoritative game server (42 tests, 250-player local load test) | Done, not deployed |
 | Unity online client: host/join, GPS, long-poll sync, practice mode | Written, not compiled or device-tested |
 | Server deployed with a public URL | Blocked on a hosting account |
 | First Android cloud build | Next |
@@ -80,7 +80,7 @@ docs/                           architecture, server API, roadmap, decisions, wo
 
 ```bash
 cd server
-node --test test/        # 41 tests
+node --test test/        # 42 tests
 node src/index.js        # http://localhost:8080
 ```
 

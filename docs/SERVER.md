@@ -11,7 +11,7 @@ decided here, never on the phone. The Unity client sends its GPS position and it
 
 ```bash
 cd server
-node --test test/        # 41 tests
+node --test test/        # 42 tests
 node src/index.js        # listens on http://localhost:8080
 ```
 
@@ -71,8 +71,9 @@ Liveness and a session count. Also available as `GET /health`.
 
 ### `GET /`
 
-A small HTML status page listing open sessions, their phase and player count. Useful to check a
-deployment in a browser without any tooling.
+A small HTML status page with aggregate counts per phase. Useful to check a deployment in a
+browser without any tooling. It deliberately shows no session codes: a code is all anyone needs
+to join a private game, and the page is reachable by anyone with the URL.
 
 ### `POST /v1/sessions` — create a session (the host)
 
