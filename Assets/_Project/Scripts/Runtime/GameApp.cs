@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using LeodisOutbreak.Core;
 using LeodisOutbreak.Demo;
 using LeodisOutbreak.Net;
@@ -36,6 +37,9 @@ namespace LeodisOutbreak
         private LocalDemoBackend _demoBackend;
         private RemoteBackend _remote;
         private bool _hosting;
+        private bool _cueStateInitialised;
+        private int _lastRevealsPublished;
+        private bool _lastCaptured;
 
         private UIDocument _document;
         private VisualElement _root;
@@ -53,11 +57,23 @@ namespace LeodisOutbreak
         private Label _hostCode;
         private Button _startHostedButton;
         private Label _onlineStatus;
+        private Button _howToPlayButton;
+        private Button _copyCodeButton;
+
+        // How to play
+        private VisualElement _helpScreen;
+        private Button _helpBackButton;
+        private VisualElement _modalScreen;
+
+        // Profile
+        private IProfileStore _profileStore;
+        private PlayerProfile _profile;
 
         // HUD
         private VisualElement _hudScreen;
         private Label _hudPhase;
         private Label _hudRole;
+        private Label _hudBrief;
         private Label _hudTimer;
         private Label _statRunners;
         private Label _statHunters;
@@ -70,6 +86,8 @@ namespace LeodisOutbreak
         private VisualElement _endScreen;
         private Label _endResult;
         private Label _endSummary;
+        private ScrollView _endRoster;
+        private string _rosterSignature;
         private Button _homeButton;
 
         private VisualElement _safeArea;
@@ -143,10 +161,13 @@ namespace LeodisOutbreak
             _hostCode = _root.Q<Label>("host-code");
             _startHostedButton = _root.Q<Button>("start-hosted-button");
             _onlineStatus = _root.Q<Label>("online-status");
+            _howToPlayButton = _root.Q<Button>("how-to-play-button");
+            _copyCodeButton = _root.Q<Button>("copy-code-button");
 
             _hudScreen = _root.Q<VisualElement>("hud-screen");
             _hudPhase = _root.Q<Label>("hud-phase");
             _hudRole = _root.Q<Label>("hud-role");
+            _hudBrief = _root.Q<Label>("hud-brief");
             _hudTimer = _root.Q<Label>("hud-timer");
             _statRunners = _root.Q<Label>("stat-runners");
             _statHunters = _root.Q<Label>("stat-hunters");
@@ -157,7 +178,11 @@ namespace LeodisOutbreak
             _endScreen = _root.Q<VisualElement>("end-screen");
             _endResult = _root.Q<Label>("end-result");
             _endSummary = _root.Q<Label>("end-summary");
+            _endRoster = _root.Q<ScrollView>("end-roster");
             _homeButton = _root.Q<Button>("home-button");
+
+            _helpScreen = _root.Q<VisualElement>("help-screen");
+            _helpBackButton = _root.Q<Button>("help-back-button");
 
             if (_homeScreen == null || _statusLabel == null || _startButton == null || _hudScreen == null || _endScreen == null)
             {
@@ -173,7 +198,7 @@ namespace LeodisOutbreak
                 radarHost.Add(_radar);
             }
 
-            _screens = new ScreenSwitcher(_homeScreen, _hudScreen, _endScreen);
+            _screens = new ScreenSwitcher(_homeScreen, _hudScreen, _endScreen, _helpScreen);
 
             _startButton.clicked += OnStartClicked;
             if (_endButton != null)
@@ -201,15 +226,32 @@ namespace LeodisOutbreak
                 _startHostedButton.clicked += OnStartHostedClicked;
             }
 
+            if (_howToPlayButton != null)
+            {
+                _howToPlayButton.clicked += OnHowToPlayClicked;
+            }
+
+            if (_copyCodeButton != null)
+            {
+                _copyCodeButton.clicked += OnCopyCodeClicked;
+            }
+
+            if (_helpBackButton != null)
+            {
+                _helpBackButton.clicked += OnHelpBackClicked;
+            }
+
             if (_nameField != null)
             {
-                _nameField.maxLength = 24;
+                _nameField.maxLength = PlayerProfile.MaxNameLength;
             }
 
             if (_codeField != null)
             {
-                _codeField.maxLength = 6;
+                _codeField.maxLength = PlayerProfile.SessionCodeLength;
             }
+
+            LoadProfile();
 
             if (_hostPanel != null)
             {
@@ -257,6 +299,21 @@ namespace LeodisOutbreak
                 _startHostedButton.clicked -= OnStartHostedClicked;
             }
 
+            if (_howToPlayButton != null)
+            {
+                _howToPlayButton.clicked -= OnHowToPlayClicked;
+            }
+
+            if (_copyCodeButton != null)
+            {
+                _copyCodeButton.clicked -= OnCopyCodeClicked;
+            }
+
+            if (_helpBackButton != null)
+            {
+                _helpBackButton.clicked -= OnHelpBackClicked;
+            }
+
             _backend.ViewChanged -= OnViewChanged;
             _bound = false;
         }
@@ -295,6 +352,7 @@ namespace LeodisOutbreak
         private void OnHomeClicked()
         {
             _hosting = false;
+            _rosterSignature = null;
             if (_hostPanel != null)
             {
                 _hostPanel.style.display = DisplayStyle.None;
@@ -306,8 +364,18 @@ namespace LeodisOutbreak
 
         private void OnJoinClicked()
         {
-            string displayName = _nameField != null ? _nameField.value.Trim() : string.Empty;
-            string code = _codeField != null ? _codeField.value.Trim().ToUpperInvariant() : string.Empty;
+            string displayName = PlayerProfile.SanitiseName(_nameField != null ? _nameField.value : string.Empty);
+            string code = PlayerProfile.SanitiseCode(_codeField != null ? _codeField.value : string.Empty);
+
+            if (_nameField != null)
+            {
+                _nameField.SetValueWithoutNotify(displayName);
+            }
+
+            if (_codeField != null)
+            {
+                _codeField.SetValueWithoutNotify(code);
+            }
 
             if (displayName.Length == 0)
             {
@@ -333,19 +401,26 @@ namespace LeodisOutbreak
                 _hostPanel.style.display = DisplayStyle.None;
             }
 
+            RememberIdentity(displayName, code);
             SetOnlineStatus("Joining " + code + "...");
             StartCoroutine(_remote.JoinCoroutine(code, displayName, OnRemoteReady));
         }
 
         private void OnHostClicked()
         {
-            string displayName = _nameField != null ? _nameField.value.Trim() : string.Empty;
+            string displayName = PlayerProfile.SanitiseName(_nameField != null ? _nameField.value : string.Empty);
+            if (_nameField != null)
+            {
+                _nameField.SetValueWithoutNotify(displayName);
+            }
+
             if (displayName.Length == 0)
             {
                 SetOnlineStatus("Enter your name first.");
                 return;
             }
 
+            RememberIdentity(displayName, null);
             EnsureRemote();
             if (_remote == null)
             {
@@ -410,6 +485,104 @@ namespace LeodisOutbreak
             }
         }
 
+        // ------------------------------------------------------------------ profile and sheets
+
+        private void LoadProfile()
+        {
+            _profileStore = new PlayerPrefsStore();
+            _profile = PlayerProfile.Load(_profileStore);
+            HapticFeedback.Enabled = _profile.HapticsEnabled;
+
+            if (_nameField != null)
+            {
+                _nameField.SetValueWithoutNotify(_profile.DisplayName);
+            }
+
+            if (_codeField != null)
+            {
+                _codeField.SetValueWithoutNotify(_profile.LastSessionCode);
+            }
+        }
+
+        /// <summary>
+        /// Remembers the name and last session code so a returning player does not retype them
+        /// on a phone keyboard. Written before the network call, so a failed join still
+        /// remembers what was typed.
+        /// </summary>
+        private void RememberIdentity(string displayName, string sessionCode)
+        {
+            if (_profile == null || _profileStore == null)
+            {
+                return;
+            }
+
+            _profile.DisplayName = displayName;
+            if (!string.IsNullOrEmpty(sessionCode))
+            {
+                _profile.LastSessionCode = sessionCode;
+            }
+
+            _profile.Save(_profileStore);
+        }
+
+        private void OnHowToPlayClicked()
+        {
+            if (_helpScreen == null)
+            {
+                return;
+            }
+
+            _modalScreen = _helpScreen;
+            _screens.Show(_helpScreen);
+        }
+
+        private void OnHelpBackClicked()
+        {
+            _modalScreen = null;
+            _screens.Show(_homeScreen);
+        }
+
+        private void OnCopyCodeClicked()
+        {
+            string code = _remote != null ? _remote.SessionCode : string.Empty;
+            if (string.IsNullOrEmpty(code))
+            {
+                return;
+            }
+
+            GUIUtility.systemCopyBuffer = code;
+            SetOnlineStatus("Code " + code + " copied.");
+        }
+
+        /// <summary>
+        /// One short buzz when a reveal lands or when the local player is caught, so those
+        /// moments register without staring at the screen. A cue only: it never changes state.
+        /// </summary>
+        private void UpdateHapticCues(SessionView view, PlayerView? local)
+        {
+            bool captured = local.HasValue && local.Value.IsCaptured;
+
+            if (!_cueStateInitialised)
+            {
+                _cueStateInitialised = true;
+                _lastRevealsPublished = view.RevealsPublished;
+                _lastCaptured = captured;
+                return;
+            }
+
+            if (captured && !_lastCaptured)
+            {
+                HapticFeedback.Pulse();
+            }
+            else if (view.RevealsPublished > _lastRevealsPublished)
+            {
+                HapticFeedback.Pulse();
+            }
+
+            _lastRevealsPublished = view.RevealsPublished;
+            _lastCaptured = captured;
+        }
+
         // ------------------------------------------------------------------ rendering
 
         private void OnViewChanged(SessionView view)
@@ -437,22 +610,38 @@ namespace LeodisOutbreak
 
         private void Render(SessionView view)
         {
+            // A sheet such as How to play owns the screen while it is open. The data below it
+            // keeps updating, but the panel switch waits until the player dismisses it.
+            bool canSwitch = _modalScreen == null;
+
             switch (view.Phase)
             {
                 case SessionPhase.Lobby:
                     RenderLobby(view);
-                    _screens.Show(_homeScreen);
+                    if (canSwitch)
+                    {
+                        _screens.Show(_homeScreen);
+                    }
+
                     break;
 
                 case SessionPhase.Running:
                     RenderHud(view);
-                    _screens.Show(_hudScreen);
+                    if (canSwitch)
+                    {
+                        _screens.Show(_hudScreen);
+                    }
+
                     break;
 
                 case SessionPhase.Ended:
                     RenderHud(view);
                     RenderEnd(view);
-                    _screens.Show(_endScreen);
+                    if (canSwitch)
+                    {
+                        _screens.Show(_endScreen);
+                    }
+
                     break;
             }
         }
@@ -460,6 +649,7 @@ namespace LeodisOutbreak
         private void RenderLobby(SessionView view)
         {
             _statusLabel.RemoveFromClassList("status-card__value--started");
+            _cueStateInitialised = false;
 
             bool online = _remote != null && _remote.HasJoined && object.ReferenceEquals(_backend, _remote);
             if (!online)
@@ -494,17 +684,25 @@ namespace LeodisOutbreak
         private void RenderHud(SessionView view)
         {
             PlayerView? local = view.LocalPlayer;
-            string role = local.HasValue ? local.Value.Role.ToString() : "Spectator";
 
             if (_hudRole != null)
             {
-                _hudRole.text = "You are a " + role;
+                _hudRole.text = local.HasValue
+                    ? "You are a " + SessionPresentation.RoleLabel(local.Value.Role)
+                    : "You are watching";
+            }
+
+            if (_hudBrief != null)
+            {
+                _hudBrief.text = SessionPresentation.RoleBrief(view);
             }
 
             if (_hudPhase != null)
             {
-                _hudPhase.text = view.Phase == SessionPhase.Running ? "HUNT IN PROGRESS" : "SESSION OVER";
+                _hudPhase.text = SessionPresentation.PhaseLabel(view.Phase);
             }
+
+            UpdateHapticCues(view, local);
 
             if (_hudTimer != null)
             {
@@ -577,21 +775,7 @@ namespace LeodisOutbreak
                 return;
             }
 
-            switch (view.Outcome)
-            {
-                case SessionOutcome.RunnersSurvived:
-                    _endResult.text = "Runners survive";
-                    break;
-                case SessionOutcome.AllRunnersCaptured:
-                    _endResult.text = "Hunters win";
-                    break;
-                case SessionOutcome.Aborted:
-                    _endResult.text = "Session ended";
-                    break;
-                default:
-                    _endResult.text = "Session over";
-                    break;
-            }
+            _endResult.text = SessionPresentation.OutcomeHeadline(view.Outcome);
 
             int captured = 0;
             for (int i = 0; i < view.Players.Count; i++)
@@ -607,6 +791,53 @@ namespace LeodisOutbreak
                 captured + " captured  ·  " +
                 view.CountRole(PlayerRole.Runner) + " still free  ·  " +
                 view.RevealsPublished + " reveals";
+
+            RenderRoster(view);
+        }
+
+        /// <summary>
+        /// Rebuilds the results roster only when the players or their states change, so the
+        /// end screen is not reallocating rows every frame.
+        /// </summary>
+        private void RenderRoster(SessionView view)
+        {
+            if (_endRoster == null)
+            {
+                return;
+            }
+
+            string signature = SessionPresentation.RosterSignature(view);
+            if (signature == _rosterSignature)
+            {
+                return;
+            }
+
+            _rosterSignature = signature;
+            VisualElement content = _endRoster.contentContainer;
+            content.Clear();
+
+            List<PlayerView> roster = SessionPresentation.BuildRoster(view);
+            for (int i = 0; i < roster.Count; i++)
+            {
+                PlayerView player = roster[i];
+
+                var row = new VisualElement();
+                row.AddToClassList("end-roster__row");
+                if (player.IsLocalPlayer)
+                {
+                    row.AddToClassList("end-roster__row--local");
+                }
+
+                var name = new Label(player.DisplayName);
+                name.AddToClassList("end-roster__name");
+
+                var state = new Label(SessionPresentation.RosterState(player));
+                state.AddToClassList("end-roster__state");
+
+                row.Add(name);
+                row.Add(state);
+                content.Add(row);
+            }
         }
 
         // ------------------------------------------------------------------ safe area

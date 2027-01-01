@@ -1,0 +1,198 @@
+# App specification — what the phone app must be
+
+This is the design of record for the Unity client. It exists because a native iOS
+build costs scarce macOS CI minutes and a seven-day signing window, so the app has
+to be designed and finished before it is built rather than discovered on a device.
+
+Status marks are honest: **Built** means in the repository, **Designed** means
+agreed here but not yet written, **Later** means deliberately deferred.
+
+## Principles
+
+1. **The server owns the game.** The client sends position and intent and renders
+   what comes back. It never decides a role, a capture, a reveal or an elimination.
+   Any rule the client computes for itself is a bug waiting to disagree with the server.
+2. **Real GPS only.** `Input.location` on device, `navigator.geolocation` in the
+   browser. A refused permission stops play with a clear explanation. Nothing
+   substitutes a synthetic position, ever.
+3. **Leeds only.** Coordinates, place names and the play area may be hardcoded.
+   There is no reason to build a general-purpose location game.
+4. **Offline demo is a real feature**, not a stub: it is what makes the app
+   demonstrable when there is no signal, no session and no other players.
+5. **Readable outdoors, one-handed.** Large type, high contrast, thumb-reachable
+   primary actions, no critical information that depends on colour alone.
+
+## Screen map
+
+```
+Home ──┬── How to play ── back
+       ├── Settings ── back
+       ├── Join a game ──┐
+       ├── Host a game ──┴── Lobby ── HUD ── Results ── Home
+       └── Offline demo ───────────── HUD ── Results ── Home
+```
+
+Screens never stack more than one level deep except Home → How to play → back.
+The HUD is the only screen that can be left without a navigation decision, and
+leaving it always goes through Results or an explicit confirmation.
+
+## 1. Identity and profile
+
+| Item | Behaviour | Status |
+|--|--|--|
+| Display name | Required to join or host. Trimmed, 1–24 characters. Persisted so a returning player never retypes it. | Designed |
+| Last session code | Prefilled on Home after a successful join or host, so a rejoin is two taps. | Designed |
+| Profile storage | `PlayerPrefs` behind an interface, so the storage is swappable and testable without Unity's device layer. | Designed |
+| No accounts | There is no login, no email, no password. The name is a label on a session, nothing more. | Built |
+| Multiple players on one phone | Not supported. One install is one player. | Built |
+
+## 2. Home
+
+Elements: eyebrow, title, one-line premise, status card, online card (name, code,
+join, host), primary Start button, footer.
+
+| State | What the player sees | Status |
+|--|--|--|
+| Idle | Status `Ready`, Start enabled, join/host available. | Built |
+| Name missing | Inline message `Enter your name first.` No navigation. | Built |
+| Code malformed | Inline message `Session codes are six characters.` | Built |
+| Joining | `Joining ABC123...`, buttons disabled, spinner affordance. | Designed |
+| Hosting | `Creating a session...`, then the host panel with a shareable code. | Built |
+| Joined, in lobby | Status `Online`, Start disabled, live player count. | Built |
+| Server unreachable | Specific message plus a Retry action. Never a silent failure. | Designed |
+| Returning player | Name prefilled, last code prefilled, status `Welcome back`. | Designed |
+
+Copy rules: the status line is a sentence fragment without a full stop when it is a
+state (`Ready`), and a full sentence with a stop when it is an instruction
+(`Enter your name first.`).
+
+## 3. How to play
+
+A single scrollable screen, no more than five short blocks:
+
+1. **The game in one line** — runners hide, hunters hunt, captured runners join the hunt.
+2. **If you are a runner** — stay inside the circle, keep moving, expect a reveal every N seconds.
+3. **If you are a hunter** — you see runners only at each reveal, and the marker is where they were, not where they are.
+4. **Getting caught** — a hunter within the capture radius converts you. You keep playing as a hunter.
+5. **Signal and battery** — the app needs location permission and a clear view of the sky; it will warn rather than guess.
+
+Status: **Designed**. The in-game explanation today is one subtitle line on Home.
+
+## 4. Lobby
+
+| Feature | Behaviour | Status |
+|--|--|--|
+| Player list | Names with role once assigned; the local player marked. | Designed |
+| Share code | Large, selectable code plus a Copy button. | Designed |
+| Organiser controls | Start session, visible only to the organiser. | Built |
+| Non-organiser message | `Waiting for the organiser to start.` | Designed |
+| Left the lobby | Explicit Leave action returning Home without killing the session for others. | Designed |
+
+## 5. HUD
+
+| Element | Behaviour | Status |
+|--|--|--|
+| Phase label | `HUNT IN PROGRESS` / `SESSION OVER`. | Built |
+| Role line | `You are a Runner` / `You are a Hunter`. | Built |
+| Role brief | One line of what to do right now, changing with role and reveal state. | Designed |
+| Timer | Counts down, turns urgent under 30 s, pulses under 10 s. | Built / Designed |
+| Map | Play area, landmarks, route, other players' last known positions, own position. | Built (radar placeholder) |
+| Stats | Runners free, hunters, seconds to next reveal. | Built |
+| Roster | Compact list of players and roles, scrollable, local player pinned first. | Designed |
+| Event log | Newest first, latest line emphasised. | Built |
+| Connection state | `Live`, `Reconnecting`, `Offline` indicator that never lies. | Designed |
+| End session | Confirmation dialog, because ending is destructive for everyone. | Designed |
+| Reveal cue | Visual pulse and optional haptic when a reveal lands. | Designed |
+| Capture cue | Full-width banner `You have been caught` with the new role explained. | Designed |
+
+## 6. Map
+
+Today the Unity client draws a stylised radar with distinct marks for runners,
+hunters and the local player, and stale-reveal rings. It is readable and honest but
+it is not a map of Leeds.
+
+The next step, in order of value per unit of risk:
+
+1. **Real geography, drawn cheaply** — draw the verified Leeds route geometry and
+   landmark set (already in the browser client's data) as a 2D vector map with the
+   play area circle, so the radar becomes a map with real streets. No tiles, no
+   network dependency, no new package.
+2. **Pan and zoom** with momentum and a recentre button.
+3. **3D city** — Cesium or authored geometry, only after 1 and 2 prove readable on a
+   phone. This is where a build is most likely to disappoint, so it goes last.
+
+Status: 1 is **Designed**, 2 and 3 are **Later**.
+
+## 7. Results
+
+| Item | Behaviour | Status |
+|--|--|--|
+| Headline | `Runners survive` / `Hunters win` / `Session ended`. | Built |
+| Summary | Time played, captured count, still free, reveals published. | Built |
+| Personal line | What happened to you specifically: survived, caught at 04:12, never caught. | Designed |
+| Play again | Same settings, new session, one tap. | Designed |
+| Share result | Plain-text summary suitable for a group chat. | Designed |
+
+## 8. Offline demo
+
+| Feature | Behaviour | Status |
+|--|--|--|
+| Synthetic match | Runners and hunters simulated on device, reveals and captures included. | Built |
+| No location needed | The demo never asks for permission. | Built |
+| Clearly labelled | The HUD marks the session as a demo so it is never mistaken for a live game. | Designed |
+| Deterministic | Seeded, so a bug can be reproduced exactly. | Built |
+
+## 9. Settings
+
+| Setting | Default | Why | Status |
+|--|--|--|--|
+| Display name | empty | Persisted identity. | Designed |
+| Haptics | on | Confirmation without looking at the screen. | Designed |
+| Reduce motion | off | Fewer transitions for comfort and battery. | Designed |
+| High contrast | off | Outdoor readability. | Designed |
+| Server URL | build default | Field-testing against a local server without a rebuild. | Designed |
+| Reset profile | — | Clears stored name and code, with confirmation. | Designed |
+
+## 10. Errors, permissions and lifecycle
+
+| Situation | Required behaviour | Status |
+|--|--|--|
+| Location permission denied | Explain, offer Settings deep link guidance, keep the demo playable. | Partly built |
+| Location services off | Distinct message from permission denied. | Built |
+| No GPS fix within 30 s | Explain sky view and retry; never start a live session on a guess. | Designed |
+| Poor accuracy (> 75 m) | Reject the fix and say so. | Built |
+| Request timeout | Bounded retries with increasing delay, then a clear failure state. | Designed |
+| Session expired (401) | Stop polling, explain, return Home. | Built |
+| App backgrounded | Pause polling, resume on foreground, resync immediately, never double-count events. | Designed |
+| Network lost mid-game | `Reconnecting` indicator, automatic recovery, no data invented. | Designed |
+| Server asleep (free tier) | First request may take ~30 s; show waking-up copy rather than a timeout. | Designed |
+
+## 11. Polish checklist
+
+- Type scale limited to the six sizes already in the stylesheet; no new sizes without a reason.
+- Every destructive action confirms; every destructive confirmation names the consequence.
+- Every list has an empty state with a sentence, not a blank box.
+- Every network action has three visible states: working, succeeded, failed with a next step.
+- Motion is short (120–320 ms), eased, and suppressed when Reduce motion is on.
+- Tap targets at least 88 px at the 1080-wide reference resolution.
+- No text below 20 px at reference resolution; critical readouts at 40 px or more.
+- Colour is never the only signal: role, capture and urgency all carry text too.
+- Copy is British English, sentence case, no exclamation marks, no jokes at the player's expense.
+
+## 12. Deliberately not in the first device build
+
+Push notifications, background location with the screen locked, AR mode, accounts,
+in-app purchases, a server-authoritative map of other people's live positions
+(impossible by design), Android-specific polish, and any 3D city rendering.
+
+## 13. Build order
+
+1. Everything marked Built, verified on a real device for the first time.
+2. Identity persistence, How to play, role brief, roster, connection state.
+3. Capture and reveal cues, haptics, settings screen.
+4. Results personalisation and play again.
+5. Real 2D Leeds geography in the map.
+6. Only then: wider field test, then 3D.
+
+Each step is a code change plus local Unity compilation and validation, not a CI
+build. A macOS build happens when a step is worth putting in someone's hand.

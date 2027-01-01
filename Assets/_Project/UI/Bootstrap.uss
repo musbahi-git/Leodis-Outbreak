@@ -359,3 +359,99 @@
 .event-log__line--latest {
     color: var(--color-text);
 }
+
+/* ---------- links ---------- */
+
+.button--link {
+    background-color: transparent;
+    border-width: 0;
+    color: var(--color-text-muted);
+    height: 88px;
+    font-size: 30px;
+    -unity-font-style: normal;
+    -unity-text-align: middle-center;
+    margin-bottom: 8px;
+}
+
+.button--link:active {
+    color: var(--color-text);
+    scale: 0.98 0.98;
+}
+
+/* ---------- HUD brief ---------- */
+
+.hud__brief {
+    font-size: 28px;
+    color: var(--color-text-muted);
+    white-space: normal;
+    margin-bottom: 20px;
+}
+
+/* ---------- how to play ---------- */
+
+.screen--help {
+    justify-content: flex-start;
+}
+
+.help__scroll {
+    flex-grow: 1;
+    margin-bottom: 24px;
+}
+
+.help__block {
+    margin-top: 32px;
+    padding: 28px 32px;
+    background-color: var(--color-bg-raised);
+    border-radius: 24px;
+    border-width: 1px;
+    border-color: var(--color-line);
+}
+
+.help__heading {
+    font-size: 22px;
+    letter-spacing: 4px;
+    color: var(--color-text-muted);
+    margin-bottom: 12px;
+}
+
+.help__body {
+    font-size: 32px;
+    color: var(--color-text);
+    white-space: normal;
+}
+
+/* ---------- results roster ---------- */
+
+.end-roster {
+    flex-grow: 1;
+    margin: 32px 0;
+}
+
+.end-roster__row {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    padding: 18px 24px;
+    margin-bottom: 10px;
+    background-color: rgba(255, 255, 255, 0.03);
+    border-radius: 18px;
+    border-width: 1px;
+    border-color: var(--color-line);
+}
+
+.end-roster__row--local {
+    background-color: var(--color-bg-raised);
+    border-color: rgba(132, 219, 255, 0.45);
+}
+
+.end-roster__name {
+    font-size: 32px;
+    color: var(--color-text);
+    flex-shrink: 1;
+}
+
+.end-roster__state {
+    font-size: 24px;
+    color: var(--color-text-muted);
+    margin-left: 16px;
+}

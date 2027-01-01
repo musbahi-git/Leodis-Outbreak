@@ -27,12 +27,14 @@
                     <ui:VisualElement name="host-panel" class="host-panel">
                         <ui:Label text="SHARE THIS CODE" class="status-card__caption" />
                         <ui:Label name="host-code" text="------" class="host-panel__code" />
+                        <ui:Button name="copy-code-button" text="Copy code" class="button button--ghost" />
                         <ui:Button name="start-hosted-button" text="Start session" class="button button--primary" />
                     </ui:VisualElement>
                     <ui:Label name="online-status" text="" class="footer" />
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement class="home__bottom">
+                <ui:Button name="how-to-play-button" text="How to play" class="button button--link" />
                 <ui:Button name="start-button" text="Start" class="button button--primary" />
                 <ui:Label name="home-footer" text="Online play uses live GPS. Start runs the offline demo." class="footer" />
             </ui:VisualElement>
@@ -47,6 +49,8 @@
                 </ui:VisualElement>
                 <ui:Label name="hud-timer" text="03:00" class="hud__timer" />
             </ui:VisualElement>
+
+            <ui:Label name="hud-brief" text="" class="hud__brief" />
 
             <ui:VisualElement name="radar-host" class="radar-host" />
 
@@ -70,6 +74,40 @@
             <ui:Button name="end-button" text="End session" class="button button--secondary" />
         </ui:VisualElement>
 
+        <!-- HOW TO PLAY -->
+        <ui:VisualElement name="help-screen" class="screen screen--help screen--hidden">
+            <ui:ScrollView class="help__scroll">
+                <ui:Label text="HOW TO PLAY" class="eyebrow" />
+                <ui:Label text="Campus manhunt, live" class="title title--small" />
+
+                <ui:VisualElement class="help__block">
+                    <ui:Label text="THE GAME" class="help__heading" />
+                    <ui:Label text="Runners hide across Leeds. Hunters get a location reveal every twenty seconds, and a runner a hunter reaches joins the hunt instead." class="help__body" />
+                </ui:VisualElement>
+
+                <ui:VisualElement class="help__block">
+                    <ui:Label text="IF YOU ARE A RUNNER" class="help__heading" />
+                    <ui:Label text="Stay inside the play area and keep moving. Hunters only see where you were at the last reveal, never where you are now." class="help__body" />
+                </ui:VisualElement>
+
+                <ui:VisualElement class="help__block">
+                    <ui:Label text="IF YOU ARE A HUNTER" class="help__heading" />
+                    <ui:Label text="You see runner positions at each reveal. Close the distance and a capture converts that runner to your side." class="help__body" />
+                </ui:VisualElement>
+
+                <ui:VisualElement class="help__block">
+                    <ui:Label text="GETTING CAUGHT" class="help__heading" />
+                    <ui:Label text="Get within the capture radius of a hunter and you are caught. You keep playing, now as a hunter, so the hunt grows as the clock runs down." class="help__body" />
+                </ui:VisualElement>
+
+                <ui:VisualElement class="help__block">
+                    <ui:Label text="LOCATION AND BATTERY" class="help__heading" />
+                    <ui:Label text="Live games need location permission and a clear view of the sky. Without a real GPS fix the app tells you rather than guessing, and the offline demo never asks for permission at all." class="help__body" />
+                </ui:VisualElement>
+            </ui:ScrollView>
+            <ui:Button name="help-back-button" text="Back" class="button button--secondary" />
+        </ui:VisualElement>
+
         <!-- END -->
         <ui:VisualElement name="end-screen" class="screen screen--end screen--hidden">
             <ui:VisualElement class="home__top">
@@ -77,6 +115,7 @@
                 <ui:Label name="end-result" text="Hunters win" class="title title--small" />
                 <ui:Label name="end-summary" text="" class="subtitle" />
             </ui:VisualElement>
+            <ui:ScrollView name="end-roster" class="end-roster" />
             <ui:VisualElement class="home__bottom">
                 <ui:Button name="home-button" text="Back to home" class="button button--primary" />
             </ui:VisualElement>
