@@ -17,21 +17,21 @@ Captured runners become hunters.
 | Unity project, Git, GitHub, Build Automation linked | Done |
 | Bootstrap screen (title, `Ready` → `Started`) | Done, rebuilt on UI Toolkit |
 | On-device Unity demo mode with synthetic players, reveals, captures, real Leeds vector map | Implemented and covered by editor checks, awaiting device test |
-| Authoritative game server (133 tests, 300-player local load test) | Done, live on Render's free tier; 100 players pass a deployed load test, 250 need a larger instance |
+| Authoritative game server (226 tests, 300-player local load test) | Done, live on Render's free tier; 100 players pass a deployed load test, 250 need a larger instance |
 | Browser play client at `/play`, served by the game server | Working: hosted, joined, ran a solo playtest, played and ended in a real browser |
 | Proximity alerts for the hunted (60 m, 30 s cooldown) | Implemented and verified against the live server: banner, vibration, Web Push and a Unity HUD warning; delivery to a physical phone not yet observed |
 | Shareable invite links | Code prefill verified in a real browser; native share sheet not yet exercised on an iPhone |
 | Installable iPhone Home Screen app (web app, not a native binary) | Manifest, full-screen metadata and icons served and tested; physical iPhone install not yet observed |
 | Real 3D Leeds map in the browser client | Working: OpenStreetMap building extrusions, terrain, landmarks, route and compass rendered at true coordinates |
 | Server-checked admin panel | Working: passcode login, game creation, settings, start/end and admin lock |
-| Server tests in GitHub Actions (Node 20 and 22) | Workflow provided; the verified run is local `npm test` (133 passing) |
+| Server tests in GitHub Actions (Node 20 and 22) | Workflow updated to install `ioredis` and run a real Redis 7.0.15 service; the verified local run is 226 passing |
 | Unity online client: host/join, GPS, long-poll sync, practice mode | Written, compiled and covered by editor checks; not device-tested |
 | Android build: one-click APK menu, see `docs/ANDROID-RELEASE.md` | Built locally: arm64 debug APK, package and signature checked; not installed or launched |
 | Server deployed with a public URL | Live at <https://leodis-outbreak.onrender.com> (free tier, so it sleeps when idle) |
 | First Android cloud build | Next |
 | First iOS cloud build | Blocked on Apple Developer Program enrolment, see `docs/IOS-RELEASE.md` |
 | Cesium or authored 3D map inside Unity | Later; the browser client already uses real geodata, see `docs/ROADMAP.md` |
-| Multi-instance backend | Design only, see `docs/MULTI-INSTANCE.md`; the current service must stay single-instance |
+| Redis multi-instance server path | Implemented and tested locally with two real Node processes against Redis 7.0.15; the live Render service remains single-instance and the failure, hosted and 250-player load gates are not yet passed |
 
 Native iOS work is paused until the Apple Developer account is available. The browser playtest
 stays live at <https://leodis-outbreak.onrender.com/play>. Render's free tier sleeps after
@@ -69,9 +69,9 @@ and heights, Copernicus elevation and an OSRM road route, all at their real coor
 - Unity **6000.6.8f1** (Unity 6.6), Universal Render Pipeline, Input System, UI Toolkit.
 - Player app: Unity + C#. Portrait only. Bundle id `com.musbahi.leodisoutbreak`.
 - Builds: Unity Build Automation (cloud). No local Xcode or Mac required.
-- Backend: Node.js 20, **zero runtime dependencies**, in `server/`. Authoritative for roles,
-  timers, reveals, captures and boundaries. HTTP long poll at 1 Hz. Dockerfile and a Render
-  blueprint included. See `docs/SERVER.md`.
+- Backend: Node.js 20 in `server/`, with one pinned runtime dependency (`ioredis`) for the optional
+  Redis shared store. Authoritative for roles, timers, reveals, captures and boundaries. HTTP long
+  poll at 1 Hz. Dockerfile and a Render blueprint included. See `docs/SERVER.md`.
 - The app talks to an `IGameBackend`: `LocalDemoBackend` for the offline demo,
   `RemoteBackend` for an online game. The UI cannot tell them apart.
 - Browser map: MapLibre GL JS 5.24.2 (vendored, no CDN), OpenFreeMap dark vector tiles built
@@ -98,7 +98,7 @@ Assets/_Project/
   UI/Bootstrap.uxml / .uss      interface layout and styling
   UI/LeodisTheme.tss            UI Toolkit theme (imports the default runtime theme)
   Fonts/SourceSerif4.ttf        Source Serif 4 (OFL), stand-in for the University of Leeds serif
-server/                         game server (Node.js, no dependencies), browser client and tests
+server/                         game server (Node.js, optional Redis shared store), browser client and tests
   public/                       browser play client served at /play
   test/                         unit, API and browser-client tests
 .github/workflows/              server test CI
@@ -124,7 +124,8 @@ docs/                           architecture, server API, roadmap, decisions, wo
 
 ```bash
 cd server
-node --test test/        # 133 tests
+npm ci
+TEST_REDIS_URL=redis://127.0.0.1:6379 node --test test/   # 226 tests with real Redis
 node src/index.js        # http://localhost:8080
 ```
 
@@ -156,8 +157,8 @@ a local server reached over the LAN. `docs/SERVER.md` covers both, including dep
 
 - `docs/ARCHITECTURE.md` — how the app and server are structured and why hidden runner positions never leave the server.
 - `docs/SERVER.md` — API reference, configuration, deployment and load-test numbers.
-- `docs/MULTI-INSTANCE.md` — proposed shared session store and stateless multi-instance design; not implemented.
-- `docs/TWO-INSTANCE-TEST-PLAN.md` — the real-process, real-Redis two-instance test gate; design-stage and not yet run.
+- `docs/MULTI-INSTANCE.md` — shared Redis session-store design and the implemented two-instance server path, including what remains before deployment.
+- `docs/TWO-INSTANCE-TEST-PLAN.md` — the full real-process, real-Redis two-instance gate; the basic two-process regression passes, while the complete failure and hosted cases remain outstanding.
 - `docs/IPHONE-PLAYTEST.md` — the Safari route, installable Home Screen app, iPhone location settings and native-build options.
 - `docs/IOS-RELEASE.md` — the exact Apple account, signing and install steps, and what they cost.
 - `docs/ANDROID-RELEASE.md` — the APK build routes, install steps and cleartext-HTTP note.

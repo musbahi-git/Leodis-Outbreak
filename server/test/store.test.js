@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { SessionStore } from "../src/store.js";
+import { SessionStore, syncDirectory } from "../src/store.js";
 
 const T0 = Date.UTC(2027, 0, 1, 12, 0, 0);
 
@@ -202,4 +203,146 @@ test("a failed save stays dirty so the next attempt can retry", async (t) => {
 
   assert.equal(await store.saveToDisk(directory), true);
   assert.equal(store.dirty, false);
+});
+
+test("store lookups and malformed snapshot payloads fail safely", () => {
+  const log = [];
+  const store = makeStore(log);
+  assert.equal(store.get(null), null);
+  assert.throws(
+    () => store.require("ABC123"),
+    (error) => error.statusCode === 404 && error.code === "session_not_found"
+  );
+  const created = addSession(store);
+  assert.equal(store.require(created.session.code), created.session);
+  assert.equal(store.loadJSON(null), 0);
+  assert.equal(store.loadJSON({ sessions: "not-an-array" }), 0);
+  assert.equal(store.loadJSON({ sessions: [null] }), 0);
+  assert.ok(log.some((entry) => entry.message.includes("Skipping unreadable")));
+});
+
+test("snapshot envelopes reject unsupported or incomplete documents", () => {
+  const checksum = (payload) =>
+    createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+  const store = makeStore();
+  assert.throws(
+    () => store.loadJSON({ version: 99, checksum: "x", payload: { sessions: [] } }),
+    (error) => error.code === "unsupported_version"
+  );
+  assert.throws(
+    () => store.loadJSON({ version: 2, checksum: "x" }),
+    /incomplete/
+  );
+  const payload = {};
+  assert.throws(
+    () => store.loadJSON({ version: 2, checksum: checksum(payload), payload }),
+    /no session list/
+  );
+});
+
+test("readSnapshot maps missing, unreadable and null files to statuses", async (t) => {
+  const directory = await temporaryDirectory(t);
+  const store = makeStore();
+  assert.deepEqual(await store.readSnapshot(join(directory, "absent.json")), {
+    status: "missing",
+  });
+  assert.equal((await store.readSnapshot("\0invalid")).status, "unreadable");
+
+  const nullPath = join(directory, "null.json");
+  await writeFile(nullPath, "null", "utf8");
+  const nullSnapshot = await store.readSnapshot(nullPath);
+  assert.equal(nullSnapshot.status, "invalid");
+  assert.equal(nullSnapshot.reason, "invalid_snapshot");
+
+  const legacyVersionPath = join(directory, "legacy-version.json");
+  await writeFile(legacyVersionPath, JSON.stringify({ version: 2, sessions: [] }), "utf8");
+  const unsupported = await store.readSnapshot(legacyVersionPath);
+  assert.equal(unsupported.status, "invalid");
+  assert.equal(unsupported.reason, "unsupported_version");
+});
+
+test("a legacy backup is recovered and marked for upgrade", async (t) => {
+  const directory = await temporaryDirectory(t);
+  const log = [];
+  const store = makeStore(log);
+  addSession(store);
+  const legacy = store.toJSON();
+  legacy.version = 1;
+  await writeFile(join(directory, "state.json.bak"), JSON.stringify(legacy), "utf8");
+
+  const restored = makeStore(log);
+  assert.equal(await restored.loadFromDisk(directory), 1);
+  assert.ok(log.some((entry) => entry.message.includes("no checksum")));
+  assert.equal(restored.dirty, true);
+  assert.equal(await restored.loadFromDisk(""), 0);
+});
+
+test("saving tolerates a primary that vanished before rotation", async (t) => {
+  const directory = await temporaryDirectory(t);
+  const store = makeStore();
+  const first = addSession(store);
+  assert.equal(await store.saveToDisk(directory), true);
+  await rm(join(directory, "state.json"));
+  addSession(store, "Sara");
+  assert.equal(await store.saveToDisk(directory), true);
+  const restored = makeStore();
+  assert.equal(await restored.loadFromDisk(directory), 2);
+  assert.ok(restored.get(first.session.code));
+});
+
+test("sweep releases waiters and drops ended and abandoned sessions", async () => {
+  const store = makeStore();
+  const ended = addSession(store);
+  ended.session.end({ now: T0 + 1000 });
+  const waiter = ended.session.waitForChange(0, 60_000);
+  const abandoned = store.create({ config: {}, now: T0 });
+
+  store.sweep({ now: T0 + 10 * 60 * 1000, retentionMinutes: 1, emptyLobbyMinutes: 5 });
+  await waiter;
+  assert.equal(store.get(ended.session.code), null);
+  assert.equal(store.get(abandoned.session.code), null);
+  assert.equal(store.dirty, true);
+});
+
+test("a store that cannot find a free code reports that it is busy", () => {
+  const store = new SessionStore({ now: () => T0, createCode: () => "ABC123" });
+  addSession(store);
+  assert.throws(
+    () => store.create({ config: {}, now: T0 }),
+    (error) => error.statusCode === 503 && error.code === "no_codes"
+  );
+});
+
+test("directory syncing reports unexpected filesystem errors", async (t) => {
+  const directory = await temporaryDirectory(t);
+  await assert.rejects(
+    syncDirectory(join(directory, "missing")),
+    (error) => error.code === "ENOENT"
+  );
+});
+
+test("an unexpected backup rotation failure leaves the snapshot retryable", async (t) => {
+  const directory = await temporaryDirectory(t);
+  const log = [];
+  const store = makeStore(log);
+  addSession(store);
+  assert.equal(await store.saveToDisk(directory), true);
+
+  await mkdir(join(directory, "state.json.bak"));
+  addSession(store, "Sara");
+  assert.equal(await store.saveToDisk(directory), false);
+  assert.equal(store.dirty, true);
+  assert.ok(log.some((entry) => entry.message.includes("Could not write")));
+});
+
+test("a temporary path that cannot be removed does not mask the save failure", async (t) => {
+  const directory = await temporaryDirectory(t);
+  const log = [];
+  const store = makeStore(log);
+  addSession(store);
+  await mkdir(join(directory, "state.json.tmp"));
+
+  assert.equal(await store.saveToDisk(directory), false);
+  assert.equal(store.dirty, true);
+  assert.ok(log.some((entry) => entry.message.includes("Could not write")));
 });

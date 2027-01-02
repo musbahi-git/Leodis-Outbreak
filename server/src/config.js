@@ -20,6 +20,9 @@ export const DEFAULT_AREA_RADIUS_METRES = 280;
  */
 export const DEFAULT_ADMIN_CODE = "LETSGO";
 
+/** Hard ceiling on open sessions, enforced by both the memory and shared stores. */
+export const MAX_SESSIONS = 500;
+
 export const DEFAULT_SESSION_CONFIG = Object.freeze({
   durationSeconds: 1800,
   revealIntervalSeconds: 120,
@@ -112,6 +115,10 @@ export function publicConfig(config) {
 
 /** Server environment. Every value has a safe default so `node src/index.js` just works. */
 export function loadEnv(env = process.env) {
+  const instanceId =
+    [env.INSTANCE_ID, env.RENDER_INSTANCE_ID, env.FLY_ALLOC_ID]
+      .map((value) => String(value ?? "").trim())
+      .find((value) => value.length > 0) ?? "";
   return {
     port: Number.parseInt(env.PORT ?? "8080", 10),
     host: env.HOST ?? "0.0.0.0",
@@ -126,5 +133,16 @@ export function loadEnv(env = process.env) {
     sessionRetentionMinutes: Number.parseInt(env.SESSION_RETENTION_MINUTES ?? "120", 10),
     /** Passcode for the admin panel. Change this for a real event. */
     adminCode: env.ADMIN_CODE ?? DEFAULT_ADMIN_CODE,
+    /**
+     * "file" keeps the original single-process in-memory store. "redis" makes
+     * every instance use the shared Redis/Valkey session store.
+     */
+    sessionStore: String(env.SESSION_STORE ?? "file").trim().toLowerCase(),
+    /** Required when SESSION_STORE=redis. */
+    redisUrl: String(env.REDIS_URL ?? "").trim(),
+    /** Namespace for every key and pub/sub channel this deployment owns. */
+    redisKeyPrefix: String(env.REDIS_KEY_PREFIX ?? "leodis:").trim() || "leodis:",
+    /** Stable identity for this process, used in logs and heartbeat keys. */
+    instanceId,
   };
 }

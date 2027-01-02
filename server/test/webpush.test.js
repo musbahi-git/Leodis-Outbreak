@@ -11,9 +11,11 @@ import test from "node:test";
 import { browserSubscription, decryptAsBrowser } from "./support/pushclient.js";
 import {
   PushSubscriptionError,
+  encryptPushPayload,
   generateVapidKeys,
   proximityPushPayload,
   sendWebPush,
+  subscriptionKey,
   validateSubscription,
   vapidToken,
 } from "../src/webpush.js";
@@ -112,6 +114,44 @@ test("only browser-shaped subscriptions are accepted", () => {
       }),
     /auth secret/
   );
+});
+
+test("push crypto rejects keys, lengths and payloads outside the standards", () => {
+  const { subscription } = browserSubscription();
+  assert.throws(
+    () =>
+      vapidToken({
+        endpoint: "https://push.example.test/send/abc123",
+        keys: { privateKey: b64url(Buffer.alloc(31)) },
+        subject: "mailto:alerts@example.test",
+      }),
+    /32 bytes/
+  );
+  assert.throws(() => validateSubscription({ endpoint: "https://x" }), /length/);
+  assert.throws(
+    () => validateSubscription({ endpoint: `https://${"a".repeat(1100)}` }),
+    /length/
+  );
+  assert.throws(() => encryptPushPayload("x".repeat(2049), subscription), /too large/);
+  assert.throws(
+    () => encryptPushPayload("hi", subscription, { salt: b64url(Buffer.alloc(8)) }),
+    /16 bytes/
+  );
+  assert.equal(subscriptionKey({ endpoint: "https://push.example.test/x" }), "https://push.example.test/x|");
+});
+
+test("a supplied ephemeral key and salt produce a decryptable record", () => {
+  const { ua, auth, subscription } = browserSubscription();
+  const ephemeral = createECDH("prime256v1");
+  ephemeral.generateKeys();
+  const body = encryptPushPayload("explicit", subscription, {
+    salt: b64url(randomBytes(16)),
+    ephemeral: {
+      privateKey: b64url(ephemeral.getPrivateKey()),
+      publicKey: b64url(ephemeral.getPublicKey()),
+    },
+  });
+  assert.equal(decryptAsBrowser(body, ua, auth).text, "explicit");
 });
 
 test("a retired subscription is reported as gone, not as a crash", async () => {

@@ -1286,6 +1286,12 @@ export class Session {
       nextRevealAt: this.nextRevealAt,
       lastPositionBroadcastAt: this.lastPositionBroadcastAt,
       players: [...this.players.values()],
+      // Ranging is real gameplay state: two phones may pair on one instance and
+      // deliver the tokens from another. Maps have no JSON representation, so
+      // they are stored as entry arrays and rebuilt in fromJSON.
+      ranging: [...this.ranging.entries()],
+      rangingDeliveries: [...this.rangingDeliveries.entries()],
+      ranges: [...this.ranges.entries()],
     };
   }
 
@@ -1326,6 +1332,11 @@ export class Session {
         ...player,
       });
     }
+    session.ranging = new Map(Array.isArray(data.ranging) ? data.ranging : []);
+    session.rangingDeliveries = new Map(
+      Array.isArray(data.rangingDeliveries) ? data.rangingDeliveries : []
+    );
+    session.ranges = new Map(Array.isArray(data.ranges) ? data.ranges : []);
     return session;
   }
 }

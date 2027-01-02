@@ -7,7 +7,8 @@
 import { readFile } from "node:fs/promises";
 import { STATUS_CODES } from "node:http";
 import { AdminAuth } from "./admin.js";
-import { DEFAULT_ADMIN_CODE } from "./config.js";
+import { DEFAULT_ADMIN_CODE, MAX_SESSIONS } from "./config.js";
+import { asRepository } from "./repository.js";
 import { MAX_PLAYERS, PHASE, SessionError } from "./session.js";
 import { isValidSessionCode } from "./tokens.js";
 import { createPushDelivery } from "./pushalerts.js";
@@ -15,7 +16,6 @@ import { validateSubscription } from "./webpush.js";
 
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_WAIT_MS = 25000;
-const MAX_SESSIONS = 500;
 const SERVICE_NAME = "leodis-outbreak-server";
 const SERVICE_VERSION = "1.0.0";
 
@@ -179,6 +179,7 @@ export function createHandler({
   push = { vapid: null, subject: "", fetchImpl: undefined },
 }) {
   const startedAt = now();
+  const repo = asRepository(store);
   const deliverProximityAlerts = createPushDelivery({
     vapid: push.vapid,
     subject: push.subject,
@@ -186,9 +187,9 @@ export function createHandler({
     log,
   });
 
-  function requireAdmin(req) {
+  async function requireAdmin(req) {
     const token = requireBearer(req);
-    if (!admin.authenticate(token, now())) {
+    if (!(await admin.authenticate(token, now()))) {
       throw new SessionError(
         401,
         "invalid_admin_token",
@@ -220,12 +221,23 @@ export function createHandler({
     }
 
     if (method === "GET" && (path === "/healthz" || path === "/health")) {
+      // Liveness must not depend on the shared store. Render uses this endpoint
+      // to decide whether to restart the process; a Redis outage should make
+      // game routes return 503, not send every instance into a restart loop.
+      let sessions = null;
+      let readiness = "ok";
+      try {
+        sessions = await repo.count();
+      } catch {
+        readiness = "unavailable";
+      }
       sendJson(res, 200, {
         ok: true,
         service: SERVICE_NAME,
         version: SERVICE_VERSION,
         uptimeSeconds: Math.round((now() - startedAt) / 1000),
-        sessions: store.size,
+        sessions,
+        readiness,
         now: new Date(now()).toISOString(),
       });
       return;
@@ -235,7 +247,7 @@ export function createHandler({
       sendText(
         res,
         200,
-        statusPage({ sessions: store.summary(now()), now: now() }),
+        statusPage({ sessions: await repo.summary(now()), now: now() }),
         "text/html; charset=utf-8"
       );
       return;
@@ -245,7 +257,7 @@ export function createHandler({
     if (method === "POST" && path === "/v1/admin/login") {
       const body = await readBody(req);
       const clientKey = req.socket?.remoteAddress ?? "unknown";
-      const result = admin.login(body.code, { now: now(), clientKey });
+      const result = await admin.login(body.code, { now: now(), clientKey });
       if (!result.ok) {
         log("warn", "Admin sign-in failed", { reason: result.reason });
         if (result.reason === "rate_limited") {
@@ -267,19 +279,19 @@ export function createHandler({
 
     // GET /v1/admin/sessions — every open game, including its code, for the admin panel.
     if (method === "GET" && path === "/v1/admin/sessions") {
-      requireAdmin(req);
-      sendJson(res, 200, { ok: true, sessions: store.summary(now()) });
+      await requireAdmin(req);
+      sendJson(res, 200, { ok: true, sessions: await repo.summary(now()) });
       return;
     }
 
     // POST /v1/admin/sessions — create a game without joining it as a player.
     if (method === "POST" && path === "/v1/admin/sessions") {
-      requireAdmin(req);
-      if (store.size >= MAX_SESSIONS) {
+      await requireAdmin(req);
+      if ((await repo.count()) >= MAX_SESSIONS) {
         throw new SessionError(503, "server_busy", "Too many sessions are open. Try later.");
       }
       const body = await readBody(req);
-      const { session } = store.create({ config: body.config, now: now() });
+      const { session } = await repo.create({ config: body.config, now: now() });
       log("info", "Admin created session", { code: session.code });
       sendJson(res, 201, {
         ok: true,
@@ -298,35 +310,40 @@ export function createHandler({
     // POST /v1/admin/sessions/:code/start|end — run a game from the admin panel.
     const adminSessionMatch = /^\/v1\/admin\/sessions\/([A-Za-z0-9]+)\/(start|end)$/.exec(path);
     if (adminSessionMatch) {
-      requireAdmin(req);
+      await requireAdmin(req);
       const code = adminSessionMatch[1].toUpperCase();
       const action = adminSessionMatch[2];
       if (!isValidSessionCode(code)) {
         throw new SessionError(400, "invalid_code", "Session codes are six characters.");
       }
-      const session = store.require(code);
       const body = await readBody(req);
 
       if (action === "start") {
-        const applied = session.start({ config: body.config, now: now() });
-        log("info", "Admin started session", { code: session.code, players: session.playerCount });
-        sendJson(res, 200, { ok: true, code: session.code, config: applied });
+        const { result } = await repo.mutate(code, (session) => {
+          const applied = session.start({ config: body.config, now: now() });
+          return { code: session.code, config: applied, players: session.playerCount };
+        });
+        log("info", "Admin started session", { code: result.code, players: result.players });
+        sendJson(res, 200, { ok: true, code: result.code, config: result.config });
         return;
       }
 
-      session.end({ now: now() });
-      log("info", "Admin ended session", { code: session.code });
-      sendJson(res, 200, { ok: true, code: session.code, phase: session.phase });
+      const { result } = await repo.mutate(code, (session) => {
+        session.end({ now: now() });
+        return { code: session.code, phase: session.phase };
+      });
+      log("info", "Admin ended session", { code: result.code });
+      sendJson(res, 200, { ok: true, code: result.code, phase: result.phase });
       return;
     }
 
     // POST /v1/sessions — create a lobby, returns the organiser token.
     if (method === "POST" && path === "/v1/sessions") {
-      if (store.size >= MAX_SESSIONS) {
+      if ((await repo.count()) >= MAX_SESSIONS) {
         throw new SessionError(503, "server_busy", "Too many sessions are open. Try later.");
       }
       const body = await readBody(req);
-      const { session, organiserToken } = store.create({ config: body.config, now: now() });
+      const { session, organiserToken } = await repo.create({ config: body.config, now: now() });
       log("info", "Session created", { code: session.code });
       sendJson(res, 201, {
         ok: true,
@@ -350,9 +367,8 @@ export function createHandler({
       if (!isValidSessionCode(code)) {
         throw new SessionError(400, "invalid_code", "Session codes are six characters.");
       }
-      const session = store.require(code);
-
       if (method === "GET" && action === "") {
+        const session = await repo.read(code);
         sendJson(res, 200, {
           ok: true,
           code: session.code,
@@ -371,68 +387,100 @@ export function createHandler({
 
       if (method === "POST" && action === "join") {
         const body = await readBody(req);
-        const { player, token } = session.join({ name: body.name, now: now() });
-        log("info", "Player joined", { code: session.code, player: player.id });
+        const { result } = await repo.mutate(code, (session) => {
+          const { player, token } = session.join({ name: body.name, now: now() });
+          return {
+            code: session.code,
+            playerId: player.id,
+            playerToken: token,
+            name: player.name,
+            phase: session.phase,
+          };
+        });
+        log("info", "Player joined", { code: result.code, player: result.playerId });
         sendJson(res, 201, {
           ok: true,
-          code: session.code,
-          playerId: player.id,
-          playerToken: token,
-          name: player.name,
-          phase: session.phase,
+          code: result.code,
+          playerId: result.playerId,
+          playerToken: result.playerToken,
+          name: result.name,
+          phase: result.phase,
         });
         return;
       }
 
       if (method === "POST" && action === "start") {
         const token = requireBearer(req);
-        if (!session.authenticateOrganiser(token)) {
-          throw new SessionError(403, "not_organiser", "Only the organiser can start this session.");
-        }
         const body = await readBody(req);
-        const applied = session.start({
-          config: body.config,
-          now: now(),
-          practice: body.practice === true,
+        const { result } = await repo.mutate(code, (session) => {
+          if (!session.authenticateOrganiser(token)) {
+            throw new SessionError(
+              403,
+              "not_organiser",
+              "Only the organiser can start this session."
+            );
+          }
+          const applied = session.start({
+            config: body.config,
+            now: now(),
+            practice: body.practice === true,
+          });
+          return { code: session.code, config: applied, players: session.playerCount };
         });
-        log("info", "Session started", { code: session.code, players: session.playerCount });
-        sendJson(res, 200, { ok: true, code: session.code, config: applied });
+        log("info", "Session started", { code: result.code, players: result.players });
+        sendJson(res, 200, { ok: true, code: result.code, config: result.config });
         return;
       }
 
       if (method === "POST" && action === "rematch") {
         const token = requireBearer(req);
-        if (!session.authenticatePlayer(token)) {
-          throw new SessionError(401, "invalid_token", "That player token is not valid for this session.");
-        }
-        const applied = session.rematch({ now: now() });
-        log("info", "Session rematched", { code: session.code, players: session.playerCount });
-        sendJson(res, 200, { ok: true, code: session.code, config: applied });
+        const { result } = await repo.mutate(code, (session) => {
+          if (!session.authenticatePlayer(token)) {
+            throw new SessionError(
+              401,
+              "invalid_token",
+              "That player token is not valid for this session."
+            );
+          }
+          const applied = session.rematch({ now: now() });
+          return { code: session.code, config: applied, players: session.playerCount };
+        });
+        log("info", "Session rematched", { code: result.code, players: result.players });
+        sendJson(res, 200, { ok: true, code: result.code, config: result.config });
         return;
       }
 
       if (method === "POST" && action === "end") {
         const token = requireBearer(req);
-        if (!session.authenticateOrganiser(token)) {
-          throw new SessionError(403, "not_organiser", "Only the organiser can end this session.");
-        }
-        session.end({ now: now() });
-        sendJson(res, 200, { ok: true, code: session.code, phase: session.phase });
+        const { result } = await repo.mutate(code, (session) => {
+          if (!session.authenticateOrganiser(token)) {
+            throw new SessionError(
+              403,
+              "not_organiser",
+              "Only the organiser can end this session."
+            );
+          }
+          session.end({ now: now() });
+          return { code: session.code, phase: session.phase };
+        });
+        sendJson(res, 200, { ok: true, code: result.code, phase: result.phase });
         return;
       }
 
       if (method === "POST" && action === "announce") {
         const token = requireBearer(req);
-        if (!session.authenticateOrganiser(token)) {
-          throw new SessionError(403, "not_organiser", "Only the organiser can broadcast.");
-        }
         const body = await readBody(req);
         const message =
           typeof body.message === "string" ? body.message.trim().slice(0, 200) : "";
-        if (message.length === 0) {
-          throw new SessionError(400, "empty_message", "Send a message to broadcast.");
-        }
-        session.addEvent("announce", message, now());
+        await repo.mutate(code, (session) => {
+          if (!session.authenticateOrganiser(token)) {
+            throw new SessionError(403, "not_organiser", "Only the organiser can broadcast.");
+          }
+          if (message.length === 0) {
+            throw new SessionError(400, "empty_message", "Send a message to broadcast.");
+          }
+          session.addEvent("announce", message, now());
+        });
         sendJson(res, 200, { ok: true });
         return;
       }
@@ -462,14 +510,18 @@ export function createHandler({
       if (!isValidSessionCode(code)) {
         throw new SessionError(400, "invalid_code", "Send the six-character session code.");
       }
-      const session = store.require(code);
-      const player = session.authenticatePlayer(token);
-      if (!player) {
-        throw new SessionError(401, "invalid_token", "That player token is not valid for this session.");
-      }
-
       if (path === "/v1/push/unsubscribe") {
-        session.forgetPushSubscription(player.id);
+        await repo.mutate(code, (session) => {
+          const player = session.authenticatePlayer(token);
+          if (!player) {
+            throw new SessionError(
+              401,
+              "invalid_token",
+              "That player token is not valid for this session."
+            );
+          }
+          session.forgetPushSubscription(player.id);
+        });
         sendJson(res, 200, { ok: true, subscribed: false });
         return;
       }
@@ -487,8 +539,19 @@ export function createHandler({
       } catch (error) {
         throw new SessionError(400, "invalid_subscription", error.message);
       }
-      session.setPushSubscription(player, subscription, now());
-      log("info", "Push subscription stored", { code: session.code, player: player.id });
+      const { result } = await repo.mutate(code, (session) => {
+        const player = session.authenticatePlayer(token);
+        if (!player) {
+          throw new SessionError(
+            401,
+            "invalid_token",
+            "That player token is not valid for this session."
+          );
+        }
+        session.setPushSubscription(player, subscription, now());
+        return { code: session.code, playerId: player.id };
+      });
+      log("info", "Push subscription stored", { code: result.code, player: result.playerId });
       sendJson(res, 200, { ok: true, subscribed: true });
       return;
     }
@@ -503,86 +566,146 @@ export function createHandler({
       if (!isValidSessionCode(code)) {
         throw new SessionError(400, "invalid_code", "Send the six-character session code.");
       }
-      const session = store.require(code);
-      const player = session.authenticatePlayer(token);
-      if (!player) {
-        throw new SessionError(401, "invalid_token", "That player token is not valid for this session.");
-      }
-
-      const nowMs = now();
-      session.heartbeat(player, nowMs);
-
-      let positionStatus = null;
-      if (body.position && typeof body.position === "object") {
-        positionStatus = session.updatePosition({
-          player,
-          lat: Number(body.position.lat),
-          lon: Number(body.position.lon),
-          accuracy: body.position.accuracy === undefined ? null : Number(body.position.accuracy),
-          now: nowMs,
-        });
-      }
-
-      let actionStatus = null;
-      if (body.action && typeof body.action === "object") {
-        if (body.action.type === "tag") {
-          actionStatus = session.tag({
-            player,
-            targetId: String(body.action.targetId ?? ""),
-            now: nowMs,
-          });
-        } else {
-          actionStatus = { ok: false, reason: "unknown_action" };
-        }
-      }
-
-      let rangeStatus = null;
-      if (body.range && typeof body.range === "object") {
-        rangeStatus = session.reportRange({
-          player,
-          peerId: typeof body.range.peerId === "string" ? body.range.peerId : "",
-          distanceMetres: Number(body.range.distanceMetres),
-          now: nowMs,
-        });
-      }
-
-      let rangingStatus = null;
-      if (body.ranging && typeof body.ranging === "object") {
-        rangingStatus = session.requestRanging({
-          player,
-          peerId: typeof body.ranging.peerId === "string" ? body.ranging.peerId : "",
-          token: typeof body.ranging.token === "string" ? body.ranging.token : "",
-          now: nowMs,
-        });
-      }
-
       const sinceSeq = Number.isFinite(Number(body.lastSeq)) ? Number(body.lastSeq) : 0;
       const requestedWait = Number(body.waitMs);
       const waitMs = Number.isFinite(requestedWait)
         ? Math.min(MAX_WAIT_MS, Math.max(0, Math.floor(requestedWait)))
         : 0;
 
-      const changedNow = session.seq > sinceSeq;
-      if (!changedNow && waitMs > 0) {
-        await session.waitForChange(sinceSeq, waitMs);
-      }
+      // The first mutation applies the request, commits heartbeat/position/action
+      // state, and decides whether this call can answer immediately. Building a
+      // snapshot is itself a mutation (proximity alerts are recorded there), so
+      // it stays inside this lock and is committed before the response leaves.
+      const first = await repo.mutate(code, (session) => {
+        const player = session.authenticatePlayer(token);
+        if (!player) {
+          throw new SessionError(
+            401,
+            "invalid_token",
+            "That player token is not valid for this session."
+          );
+        }
 
-      const viewNow = now();
-      sendJson(res, 200, {
-        ok: true,
-        unchanged: session.seq <= sinceSeq,
-        positionStatus,
-        actionStatus,
-        ranging: {
-          status: rangingStatus,
-          measurement: rangeStatus,
+        const nowMs = now();
+        session.heartbeat(player, nowMs);
+
+        let positionStatus = null;
+        if (body.position && typeof body.position === "object") {
+          positionStatus = session.updatePosition({
+            player,
+            lat: Number(body.position.lat),
+            lon: Number(body.position.lon),
+            accuracy: body.position.accuracy === undefined ? null : Number(body.position.accuracy),
+            now: nowMs,
+          });
+        }
+
+        let actionStatus = null;
+        if (body.action && typeof body.action === "object") {
+          if (body.action.type === "tag") {
+            actionStatus = session.tag({
+              player,
+              targetId: String(body.action.targetId ?? ""),
+              now: nowMs,
+            });
+          } else {
+            actionStatus = { ok: false, reason: "unknown_action" };
+          }
+        }
+
+        let rangeStatus = null;
+        if (body.range && typeof body.range === "object") {
+          rangeStatus = session.reportRange({
+            player,
+            peerId: typeof body.range.peerId === "string" ? body.range.peerId : "",
+            distanceMetres: Number(body.range.distanceMetres),
+            now: nowMs,
+          });
+        }
+
+        let rangingStatus = null;
+        if (body.ranging && typeof body.ranging === "object") {
+          rangingStatus = session.requestRanging({
+            player,
+            peerId: typeof body.ranging.peerId === "string" ? body.ranging.peerId : "",
+            token: typeof body.ranging.token === "string" ? body.ranging.token : "",
+            now: nowMs,
+          });
+        }
+
+        const changedNow = session.seq > sinceSeq;
+        if (!changedNow && waitMs > 0) {
+          return {
+            playerId: player.id,
+            needsWait: true,
+            waitMs,
+            positionStatus,
+            actionStatus,
+            rangeStatus,
+            rangingStatus,
+          };
+        }
+
+        const viewNow = now();
+        return {
+          playerId: player.id,
+          needsWait: false,
+          positionStatus,
+          actionStatus,
+          rangeStatus,
+          rangingStatus,
+          snapshot: session.snapshotFor({ playerId: player.id, sinceSeq, now: viewNow }),
           deliveries: session.rangingDeliveriesFor(player, viewNow),
           pending: session.pendingRangingRequests(player, viewNow),
-        },
-        snapshot: session.snapshotFor({ playerId: player.id, sinceSeq, now: viewNow }),
+          reset: sinceSeq > session.seq,
+        };
       });
+
+      let answer = first.result;
+      let alertSession = first.session;
+      if (answer.needsWait) {
+        const waited = await repo.waitForSeq(code, sinceSeq, answer.waitMs);
+        const final = await repo.mutate(code, (session) => {
+          const player = session.authenticatePlayer(token);
+          if (!player) {
+            throw new SessionError(
+              401,
+              "invalid_token",
+              "That player token is not valid for this session."
+            );
+          }
+          const viewNow = now();
+          return {
+            playerId: player.id,
+            snapshot: session.snapshotFor({ playerId: player.id, sinceSeq, now: viewNow }),
+            deliveries: session.rangingDeliveriesFor(player, viewNow),
+            pending: session.pendingRangingRequests(player, viewNow),
+            reset: Boolean(waited.reset || sinceSeq > session.seq),
+          };
+        });
+        answer = { ...answer, ...final.result };
+        alertSession = final.session;
+      }
+
+      const response = {
+        ok: true,
+        unchanged: answer.snapshot.seq <= sinceSeq,
+        positionStatus: answer.positionStatus,
+        actionStatus: answer.actionStatus,
+        ranging: {
+          status: answer.rangingStatus,
+          measurement: answer.rangeStatus,
+          deliveries: answer.deliveries,
+          pending: answer.pending,
+        },
+        snapshot: answer.snapshot,
+      };
+      if (answer.reset) {
+        response.reset = true;
+      }
+      sendJson(res, 200, response);
       // The answer is already on its way; warnings raised while building it go out as push.
-      deliverProximityAlerts(session);
+      deliverProximityAlerts(alertSession);
       return;
     }
 

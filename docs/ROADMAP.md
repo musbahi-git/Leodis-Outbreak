@@ -71,15 +71,17 @@ device steps wait for the signed iOS build.
 
 ## 5. Backend and one complete small-group loop — server and browser client done, Unity client unverified
 
-- [x] Backend chosen: authoritative Node.js service in `server/`, zero runtime dependencies.
-      Owns hidden runner coordinates, reveals, captures, boundaries and disconnects. 133 tests
-      passing; API and deployment documented in `docs/SERVER.md`.
+- [x] Backend chosen: authoritative Node.js service in `server/`, no framework and one pinned
+      runtime dependency (`ioredis`); the default file store needs no external service. Owns hidden
+      runner coordinates, reveals, captures, boundaries and disconnects. 226 tests passing against
+      real Redis 7.0.15; API and deployment documented in `docs/SERVER.md`.
 - [x] `RemoteBackend : IGameBackend`, plus join/host UI on the home screen. Lobby, roles, start,
       reveals, captures, end, practice mode for a solo field test.
 - [x] Browser play client at `/play`, served by the server itself. A full loop was driven in
       Chrome: host, second player joins by code, start, real browser geolocation, end. A separate
       solo playtest was driven from a controlled Leeds location, including location-watch recovery.
-      The GitHub Actions workflow targets Node 20 and 22; the 133-test suite is run locally.
+      The GitHub Actions workflow targets Node 20 and 22 with a real Redis 7.0.15 service; the
+      226-test suite has been run locally, not on the updated workflow.
       A host can share an invite link that prefills the code, and the code prefill was verified in
       a real browser. The native iOS share sheet has not been exercised on a physical iPhone.
 - [x] Deploy the server to a host and put the real URL in `GameConfig.DefaultServerUrl`.
@@ -100,11 +102,15 @@ device steps wait for the signed iOS build.
       does not meet the 250-player target at 1 Hz.
 - [x] Design a shared session store and multi-instance backend: Redis-compatible authoritative
       sessions, per-session locking and compare-and-set, cross-instance long polls and tick leases
-      (see [`MULTI-INSTANCE.md`](MULTI-INSTANCE.md)). Design only; not implemented.
+      (see [`MULTI-INSTANCE.md`](MULTI-INSTANCE.md)).
   - Two-instance test plan written: [`TWO-INSTANCE-TEST-PLAN.md`](TWO-INSTANCE-TEST-PLAN.md).
-    Design-stage; not executed.
-- [ ] Implement the shared store and pass the two-instance, failure and 250-player load tests
-      before raising the instance count. Today sessions live in one process.
+- [x] Implement the Redis shared store and server multi-instance path. A local test starts two real
+      `node src/index.js` processes against Redis 7.0.15 and verifies cross-process create, join,
+      start, sync, long polling and admin authentication. The full suite passes 226 tests with 100%
+      line coverage.
+- [ ] Pass the complete two-instance failure and recovery cases, hosted Render smoke and 250-player
+      load test before raising the live instance count. The live service remains single-process and
+      file-backed today.
 - Optional AR mode (AR Foundation with ARKit/ARCore providers): hunters "blink through walls"
   using only data the backend is allowed to reveal. Baseline builds keep "Requires ARKit
   support" off.

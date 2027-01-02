@@ -1,8 +1,8 @@
 # Two-instance test plan for the Redis adapter
 
-Last updated: 2027-01-01
+Last updated: 2027-01-02
 
-**Status: design-stage plan, not executed.** The Redis adapter, the async session-repository seam and the shared admin store do not exist yet. The live service is still a single process with the file-backed store. Nothing in this plan has been run, and this document must not be used as evidence that multi-instance mode works.
+**Status: server implementation exists; this full gate has not been executed.** The Redis adapter, async session-repository seam and shared admin store are implemented. A committed regression, `server/test/multi-process.test.js`, starts two real `node src/index.js` processes against Redis 7.0.15 and passes create, join, start, sync, a cross-process long poll and shared admin authentication. The live service is still a single process with the file-backed store. The rest of Gate A, all of Gate B and Gate C remain outstanding, so this document must not be used as evidence that the full multi-instance gate passed.
 
 This plan turns Phase 3 of [`MULTI-INSTANCE.md`](MULTI-INSTANCE.md) into a repeatable gate. It deliberately uses real HTTP requests against two real server processes and one real Redis-compatible server. A fake Redis, an in-process handler or a mocked HTTP layer is not acceptable evidence for any case marked required here.
 
@@ -16,20 +16,18 @@ This plan turns Phase 3 of [`MULTI-INSTANCE.md`](MULTI-INSTANCE.md) into a repea
 
 This document specifies Gates A and B in detail. Gate C is a short repeat of the functional smoke cases through the hosted URL. It does not replace Gate A or B because a hosted request cannot be deliberately pinned to an instance without an observability signal.
 
-Gate C needs one prerequisite that does not exist yet: a way to prove requests reached both instances. A request-correlated `INSTANCE_ID` in logs is preferable to a public response header that exposes topology. Do not claim a hosted two-instance test from a single successful game through a load balancer.
+Gate C needs a request-correlated `INSTANCE_ID` signal. A request-correlated log field is preferable to a public response header that exposes topology. The server records an instance heartbeat and its identity at startup, but request correlation is not yet wired. Do not claim a hosted two-instance test from a single successful game through a load balancer.
 
-## Preconditions
+## Preconditions and current status
 
-Do not start this plan until all of the following are true:
-
-1. Phase 1 is complete: HTTP handlers use an async session repository rather than mutating a live `Session` object from the in-memory map.
-2. Phase 2 is complete: `SESSION_STORE=redis` uses a real Redis adapter with the envelope, lock, compare-and-set, sequence and pub/sub protocol from the design.
-3. Admin opaque-token hashes and login throttling are stored in Redis when shared mode is enabled.
-4. Shared mode refuses to start without stable VAPID keys and a unique `INSTANCE_ID`.
-5. The Redis-unavailable error contract has a documented response field. The sequence-reset field is still an open item and is not exercised by this plan; see [Design gaps exposed by this plan](#design-gaps-exposed-by-this-plan).
-6. A disposable Redis-compatible server is available. Gate A may use a real Redis without persistence. Gate B must use AOF with `appendfsync everysec` so the Redis restart in MP-12 has durable state to recover.
-7. Two full server processes can be started on distinct ports. Do not use `createServer(createHandler(...))` from the existing API tests for this gate; that is a single process.
-8. The test driver, not a production load balancer, alternates requests between the two instances. This isolates adapter correctness from routing behaviour.
+1. **Done.** HTTP handlers use an async session repository rather than mutating a live `Session` object from the in-memory map.
+2. **Done.** `SESSION_STORE=redis` uses a real Redis adapter with the envelope, lock, compare-and-set, sequence and pub/sub protocol from the design.
+3. **Done.** Admin opaque-token hashes and login throttling are stored in Redis when shared mode is enabled.
+4. **Done.** Shared mode refuses to start without stable VAPID keys. It uses `INSTANCE_ID` when supplied and generates an identity when it is absent.
+5. **Partly open.** The Redis-unavailable path returns `store_unavailable` 503 and has real-Redis tests. The error and sequence-reset fields still need a published contract; see [Design gaps exposed by this plan](#design-gaps-exposed-by-this-plan).
+6. **Available.** A real Redis 7.0.15 server was used for the current regression. Gate B still needs AOF with `appendfsync everysec` so the Redis restart in MP-12 has durable state to recover.
+7. **Done for the basic regression.** Two full server processes start on distinct ports in `server/test/multi-process.test.js`. The remaining cases in this plan have not been automated.
+8. **Done for the basic regression.** The test driver chooses the instance for every request rather than relying on a proxy.
 
 ## Test topology
 
@@ -90,7 +88,9 @@ Rules:
 
 ### CI service container
 
-The target GitHub Actions job runs the functional two-instance gate against the pinned image as a service container. This is the shape to add when `server/tools/two-instance-check.js` exists; it is not yet a committed workflow.
+The committed `.github/workflows/server-tests.yml` now installs `ioredis` and runs the whole suite, including the real two-process regression, against a `redis:7.0.15` service container. That is compatibility coverage, not the pinned Valkey gate below, and the updated workflow has not run on GitHub yet.
+
+The target full-gate GitHub Actions job runs every case against the pinned Valkey image as a service container. This is the shape to add when the full `server/tools/two-instance-check.js` harness exists; that full-gate workflow is not yet committed.
 
 ```yaml
 # Target shape for .github/workflows/shared-store-tests.yml.
@@ -162,7 +162,9 @@ Notes:
 
 ### Test harness
 
-The harness should live at `server/tools/two-instance-check.js` or an equivalent test-only path. It must:
+`server/test/multi-process.test.js` is the committed regression subset: it starts two real server processes, waits for `/healthz`, checks both instance heartbeats, exercises the basic cross-process flow and cleans up its Redis prefix. It does not cover every case below and does not write the full evidence summary.
+
+The full harness should live at `server/tools/two-instance-check.js` or an equivalent test-only path. It must:
 
 - Start or connect to A and B, wait for both `/healthz` responses, and record their instance identities from startup logs.
 - Make requests with Node's built-in `fetch`; no browser is needed.
@@ -454,11 +456,11 @@ A failure must include the case ID, the request that failed, the expected and ac
 
 These are unresolved design or implementation items that must be settled before the relevant case can be automated:
 
-1. **Sequence reset field.** The design requires a full snapshot and an explicit reset signal after Redis recovery, but does not name the response field. The Phase 4 restart test cannot be automated until that contract is fixed.
-2. **Hosted instance identity.** A Render smoke test cannot prove that requests reached both instances without a request-correlated instance ID in logs or a safe response header. Choose one before Gate C.
+1. **Sequence reset field.** Implemented as `reset: true` in the sync response when the client's cursor is ahead of the current sequence. It still needs a published contract and the Phase 4 restart test.
+2. **Hosted instance identity.** The server records an instance identity, startup log line and Redis heartbeat. A request-correlated instance ID log field is still not wired, so Gate C cannot attribute individual requests to A or B yet.
 3. **Lock-holder pause.** The stale-writer test needs an OS-level pause or kill of a process holding a lock. MP-11 only kills an idle instance, so it does not cover that race; a precise mid-mutation pause needs a Linux runner or an agreed process-control method. Do not add a production test hook that lets HTTP callers pause a lock.
 4. **Pub/sub versus fallback observability.** `PUBSUB NUMSUB` can prove a subscription exists, but not which path woke a long poll. If the team needs to prove the immediate path, add a bounded internal counter or structured log for wake reason; do not infer it from a single latency sample.
-5. **Readiness semantics.** `/healthz` must stay alive during a Redis outage while game routes return 503. That distinction needs to be explicit in the server implementation and in deployment health checks.
+5. **Readiness semantics.** Implemented: `/healthz` stays 200 when the store count fails, reports `readiness: "unavailable"`, and game routes still return 503. The deployment health check uses `/healthz`; a hosted outage test is still outstanding.
 6. **Capacity test cost.** MP-10 creates 500 real sessions. It needs a disposable Redis with enough memory and a cleanup procedure that cannot touch other prefixes.
 
 ## What this plan does not prove
@@ -467,4 +469,4 @@ These are unresolved design or implementation items that must be settled before 
 - It does not prove 250-player throughput, sustained load, CPU, memory, Redis latency or egress. Those are Phase 5 load tests.
 - It does not prove Render's router preserves the same behaviour. Gate C must repeat the functional smoke after deployment.
 - It does not prove real push delivery automatically. MP-07's device check is manual and must be recorded separately.
-- It does not make multi-instance mode supported. The README, architecture and roadmap must stay in design-only language until Gates A, B and C pass.
+- It does not make a shared production deployment supported. The live service stays single-process and file-backed until Gates A, B and C and the load gate pass.

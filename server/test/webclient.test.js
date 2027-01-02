@@ -5,7 +5,14 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { ADMIN_AREA_PRESETS, LEEDS_PLACES, LEEDS_ROUTE_IDS, findPlace } from "../public/leeds.js";
+import {
+  ADMIN_AREA_PRESETS,
+  LEEDS_PLACES,
+  LEEDS_ROUTE_IDS,
+  findAreaPreset,
+  findPlace,
+  leedsRouteCoordinates,
+} from "../public/leeds.js";
 import { circlePolygon, compassPoint } from "../public/leeds-map.js";
 import { LEEDS_ROUTE_DISTANCE_METRES, LEEDS_ROUTE_LINE } from "../public/leeds-route.js";
 import { after, before, test } from "node:test";
@@ -471,6 +478,16 @@ test("the Leeds map data is real, bounded and routable", () => {
   assert.ok(ADMIN_AREA_PRESETS.length >= 4);
   for (const preset of ADMIN_AREA_PRESETS) {
     assert.ok(preset.radiusMetres >= 30 && preset.radiusMetres <= 3000);
+    assert.equal(findAreaPreset(preset.id), preset);
+  }
+  assert.equal(findPlace("not-a-place"), null);
+  assert.equal(findAreaPreset("not-a-preset"), null);
+
+  const route = leedsRouteCoordinates();
+  assert.equal(route.length, LEEDS_ROUTE_IDS.length);
+  for (const coordinate of route) {
+    assert.equal(coordinate.length, 2);
+    assert.ok(Number.isFinite(coordinate[0]) && Number.isFinite(coordinate[1]));
   }
 });
 

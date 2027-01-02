@@ -10,9 +10,9 @@ import { createToken, hashToken } from "./tokens.js";
 const DEFAULT_TTL_MS = 2 * 60 * 60 * 1000;
 const DEFAULT_MAX_FAILURES = 5;
 const DEFAULT_FAILURE_WINDOW_MS = 60 * 1000;
-const MAX_CODE_LENGTH = 128;
+export const MAX_CODE_LENGTH = 128;
 
-function hashesMatch(leftHex, rightHex) {
+export function hashesMatch(leftHex, rightHex) {
   const left = Buffer.from(leftHex, "hex");
   const right = Buffer.from(rightHex, "hex");
   if (left.length !== right.length || left.length === 0) {

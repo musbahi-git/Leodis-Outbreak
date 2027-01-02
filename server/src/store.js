@@ -93,7 +93,7 @@ async function writeDurable(path, text) {
  * Makes the two renames durable on filesystems that support directory fsync. Windows cannot
  * open a directory for this, so those expected errors are ignored; anything else is reported.
  */
-async function syncDirectory(path) {
+export async function syncDirectory(path) {
   let handle;
   try {
     handle = await open(path, "r");
@@ -110,10 +110,11 @@ async function syncDirectory(path) {
 }
 
 export class SessionStore {
-  constructor({ now = Date.now, log = () => {} } = {}) {
+  constructor({ now = Date.now, log = () => {}, createCode = createSessionCode } = {}) {
     this.sessions = new Map();
     this.now = now;
     this.log = log;
+    this.createCode = createCode;
     this.dirty = false;
     // True only when state.json is known to be a snapshot this process wrote or verified.
     // A corrupt primary must never be rotated over a good backup.
@@ -127,7 +128,7 @@ export class SessionStore {
   create({ config, now = this.now() }) {
     let code = "";
     for (let attempt = 0; attempt < 20; attempt++) {
-      const candidate = createSessionCode();
+      const candidate = this.createCode();
       if (!this.sessions.has(candidate)) {
         code = candidate;
         break;

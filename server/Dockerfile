@@ -1,5 +1,5 @@
 # Leodis: Outbreak game server.
-# Zero runtime dependencies, so there is no install step: copy the server, the browser client and run it.
+# Installs the pinned production dependency (ioredis), then copies the server and browser client.
 FROM node:20-alpine
 
 ENV NODE_ENV=production \
@@ -8,7 +8,9 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
-COPY package.json ./
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+
 COPY src ./src
 COPY public ./public
 

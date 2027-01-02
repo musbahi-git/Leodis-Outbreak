@@ -1,11 +1,18 @@
 # Multi-instance scaling with a shared session store
 
-**Status: design proposal, not implemented.** The live service still runs one process with the
-file-backed store. Do not raise its instance count: each instance would have a separate set of
-games. This document defines the target architecture, migration steps and acceptance tests for
-removing that restriction.
+**Status: implemented in the server; not deployed in shared mode.** `SESSION_STORE=redis` now uses
+a real Redis/Valkey shared store, shared admin authentication and throttling, cross-instance long
+polls and tick leases. The live Render service still runs one process with the file-backed store,
+so do not raise its instance count: each instance would have a separate set of games. This document
+records the design, the implementation and the gates that remain before a shared deployment.
 
-Last updated: 2027-01-01.
+**Verified locally on 2027-01-02:** 226 tests pass against Redis 7.0.15, with 100.00% line coverage,
+about 93.3% branch coverage and 97.51% function coverage. One test starts two real `node src/index.js`
+processes on separate ports against one Redis server and verifies create, join, start, sync, a
+cross-process long poll and an admin token used across processes. Not yet run: Valkey 8, a hosted
+two-instance Render deployment, a Redis AOF restart, an instance kill or the 250-player load gate.
+
+Last updated: 2027-01-02.
 
 ## Decision in brief
 
@@ -27,9 +34,12 @@ This would remove the single-instance restriction without sticky sessions. It do
 250-player hunt faster on its own: a hunt is still one serialized session document. A larger
 instance or a change to the snapshot protocol is the route to a faster single hunt.
 
-## What exists today
+## What the default file mode does
 
-| Area | Current implementation | What breaks with two instances |
+The original file-backed mode remains the default and still works as a single process. These are
+the process-local pieces that a shared deployment must not rely on:
+
+| Area | File-mode implementation | What breaks with two file-backed instances |
 | --- | --- | --- |
 | Sessions | A `Map` inside `SessionStore` | Each process has different sessions; a code created on A returns 404 on B |
 | Long polls | `Session._waiters` in process memory | A change committed on A never wakes a poll held by B |
@@ -40,9 +50,11 @@ instance or a change to the snapshot protocol is the route to a faster single hu
 | Web Push keys | Generated per process when VAPID variables are absent | A subscription created against A's public key fails when B sends the push |
 | Session count | Local `store.size` | The 500-session cap applies per process instead of globally |
 
-The current single-instance service is correct because all of those pieces live in one process.
-Scaling it without changing them would not be a bigger version of the same service; it would be
-several unrelated services behind one hostname.
+The file-backed service is correct because all of those pieces live in one process. Scaling it
+without changing them would not be a bigger version of the same service; it would be several
+unrelated services behind one hostname. The implemented Redis mode replaces every row with a
+shared counterpart in `server/src/redis-store.js`, `server/src/redis-admin.js` and the async
+repository seam in `server/src/repository.js`.
 
 ## What the evidence says
 
@@ -127,7 +139,7 @@ reason to add instances.
 
 | Option | Shape | Strengths | Costs | Verdict |
 | --- | --- | --- | --- | --- |
-| A. Redis authoritative state | Every instance loads, mutates and saves the session under a lock | No sticky sessions; HTTP instance failover; simplest deployment; one source of truth | Whole-document read/write on every sync; Redis latency and persistence window; async request refactor | **Selected; not implemented** |
+| A. Redis authoritative state | Every instance loads, mutates and saves the session under a lock | No sticky sessions; HTTP instance failover; simplest deployment; one source of truth | Whole-document read/write on every sync; Redis latency and persistence window; async request refactor | **Selected; implemented in the server, not deployed** |
 | B. Session ownership plus routing | One instance owns a session; a gateway or direct private routing sends requests to it | Keeps today's in-memory hot path; good for many concurrent hunts | Needs a routing layer, owner registry, leases and failover; Render spreads requests across instances; direct instance addressing is more brittle | Fallback if A fails its write-amplification gate |
 | C. PostgreSQL authoritative state | A row per session locked with `SELECT ... FOR UPDATE` | Durable transactions and familiar tooling | Large JSONB updates at 250 Hz create heavy WAL and vacuum load; higher latency; connection pressure | Rejected for the hot path |
 | D. Vertical scaling only | One larger instance | Cheapest and simplest for one hunt; no distributed state | No failover, no rolling deploy without losing games, no concurrent-hunt scaling | Keep as the first 250-player test, not the end state |
@@ -431,8 +443,9 @@ Render deployment:
 - Set the service to two instances only after the shared path passes the two-instance tests.
 - Do not use the free Key Value plan for real games: it has no persistence
   ([Render Key Value](https://render.com/docs/key-value)).
-- Keep the health check path alive during a Redis outage so the platform does not restart-loop
-  every instance; expose Redis readiness separately and return 503 from game routes.
+- Use `/healthz` as the platform health check. It stays live during a Redis outage, reports
+  `readiness: "unavailable"` when the store cannot be read, and game routes return 503 rather than
+  sending every instance into a restart loop.
 
 A rolling deploy becomes safe because a new instance can load any session from Redis. A rollback
 to file mode is not seamless: it loses the shared live sessions. Roll back only in a maintenance
@@ -484,7 +497,7 @@ Exit: a documented baseline and an explicit bandwidth decision.
   live object directly.
 - Keep every existing test passing without changing game rules.
 
-Exit: 133 existing tests pass against the file adapter, and no response changes.
+Exit met: the existing suite passes against the file adapter, and no response changes.
 
 ### Phase 2: Redis adapter, single instance
 
@@ -495,21 +508,25 @@ Exit: 133 existing tests pass against the file adapter, and no response changes.
 - Test checksum failure, lock expiry, compare-and-set conflicts and sequence regression.
 - Run the service with `SESSION_STORE=redis` on one instance and compare responses with file mode.
 
-Exit: all existing tests plus the Redis contract tests pass; one instance serves a complete game
-from Redis; the file mode is unchanged.
+Exit met: all existing tests plus the Redis contract tests pass against a real Redis 7.0.15; one
+instance serves the tested game flows from Redis; the file mode is unchanged.
 
 ### Phase 3: Two instances and cross-instance long polls
 
-The detailed case-by-case runbook is [`TWO-INSTANCE-TEST-PLAN.md`](TWO-INSTANCE-TEST-PLAN.md). It is a design-stage plan and has not been executed.
+The detailed case-by-case runbook is [`TWO-INSTANCE-TEST-PLAN.md`](TWO-INSTANCE-TEST-PLAN.md).
 
-- Start two server processes against one Redis instance and alternate requests between them.
-- Prove a join on A is visible on B, a sync on B can mutate a session created on A, and a long poll
-  on A wakes on a change committed by B.
-- Move admin token storage and login throttling to Redis.
-- Require stable VAPID keys and verify push subscription continuity across instances.
+- [x] Start two server processes against one Redis instance and alternate requests between them.
+- [x] Prove joins from both processes, a sync on B against a session created on A, and a long poll
+  on A waking on a change committed by B.
+- [x] Move admin token storage and login throttling to Redis; a token from one process works on the
+  other.
+- [x] Require stable VAPID keys in shared mode.
+- [ ] Verify Web Push subscription continuity across instances with a real push service.
+- [ ] Drive a complete alternating hosted/joined/started/played/ended game with no 404s or lost
+  updates.
 
-Exit: a complete hosted/joined/started/played/ended game with requests deliberately alternating
-between two instances; no 404s and no lost updates.
+Exit not yet met in full: the two-process create/join/start/sync/long-poll/admin regression exists
+and passes, but the complete alternating game and push continuity still need a run.
 
 ### Phase 4: Leases, failure and recovery
 
@@ -520,8 +537,12 @@ between two instances; no 404s and no lost updates.
   reset path.
 - Verify that Redis being unavailable returns 503 rather than serving stale state.
 
-Exit: the failure matrix above is exercised with real processes and a real Redis, not mocked
-outcomes.
+Implemented: per-session tick leases, the Redis-unavailable 503 path and sequence-regression
+handling have automated tests against a real Redis. Not yet run: an instance kill, a Redis restart
+with AOF, or a real process recovery.
+
+Exit not yet met: the failure matrix above still needs to be exercised with real processes and a
+real Redis, not mocked outcomes.
 
 ### Phase 5: Load, soak and deployment
 
@@ -532,7 +553,8 @@ outcomes.
   action during instance failure, Redis memory below 70% and public egress within the chosen plan.
   A Redis restart may lose up to the documented one-second window; that is recorded separately, not
   hidden inside the same gate. Confirm these targets before treating them as release criteria.
-- Only then update the README, architecture and roadmap to say multi-instance is supported.
+- Only then deploy the shared mode and update the status language to say multi-instance is
+  supported in production.
 
 ## Test plan
 
@@ -546,9 +568,10 @@ outcomes.
 | Load | 250 players at 1 Hz for 10 minutes on two instances; p95, error rate, CPU, memory, Redis ops/latency, egress |
 | Security | No tokens, positions or Redis URL in logs; internal Redis authentication; admin throttle shared; invalid bearer tokens still rejected |
 
-No shared-store mode is considered tested until the multi-process and failure rows have run against
-real processes and a real Redis instance. The concrete two-instance cases, topology, evidence
-requirements and pass/fail gates are in
+The multi-process row has a passing regression for create, join, start, sync, cross-process long
+polling and shared admin authentication, using two real processes and a real Redis 7.0.15 server.
+Its push-continuity and instance-kill cases, and the whole failure row, have not run. The concrete
+two-instance cases, topology, evidence requirements and pass/fail gates are in
 [`TWO-INSTANCE-TEST-PLAN.md`](TWO-INSTANCE-TEST-PLAN.md).
 
 ## Security notes

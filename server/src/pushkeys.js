@@ -18,12 +18,23 @@ export function publicKeyFor(privateKeyB64) {
   return ecdh.getPublicKey().toString("base64url");
 }
 
-export function loadVapidKeys({ env = process.env, log = () => {} } = {}) {
+export function loadVapidKeys({
+  env = process.env,
+  log = () => {},
+  requireStable = false,
+} = {}) {
   const privateKey = String(env.VAPID_PRIVATE_KEY ?? "").trim();
   const configuredPublic = String(env.VAPID_PUBLIC_KEY ?? "").trim();
   const subject = String(env.VAPID_SUBJECT ?? "").trim() || DEFAULT_SUBJECT;
 
   if (!privateKey) {
+    if (requireStable) {
+      log(
+        "error",
+        "Shared mode requires VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY so every instance signs push alerts with the same identity."
+      );
+      return { vapid: null, subject, source: "invalid" };
+    }
     const generated = generateVapidKeys();
     log(
       "warn",
@@ -38,8 +49,21 @@ export function loadVapidKeys({ env = process.env, log = () => {} } = {}) {
     return { vapid: null, subject, source: "invalid" };
   }
 
-  const derivedPublic = publicKeyFor(privateKey);
+  let derivedPublic;
+  try {
+    derivedPublic = publicKeyFor(privateKey);
+  } catch {
+    log("error", "VAPID_PRIVATE_KEY is not a valid P-256 scalar; push alerts are off.");
+    return { vapid: null, subject, source: "invalid" };
+  }
   if (configuredPublic && configuredPublic !== derivedPublic) {
+    if (requireStable) {
+      log(
+        "error",
+        "VAPID_PUBLIC_KEY does not match VAPID_PRIVATE_KEY; shared mode will not start with inconsistent push keys."
+      );
+      return { vapid: null, subject, source: "invalid" };
+    }
     log(
       "warn",
       "VAPID_PUBLIC_KEY does not match VAPID_PRIVATE_KEY; using the public key derived from the private key."

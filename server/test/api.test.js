@@ -80,6 +80,8 @@ test("health endpoint reports the service", async () => {
   assert.equal(response.status, 200);
   assert.equal(response.json.ok, true);
   assert.equal(response.json.service, "leodis-outbreak-server");
+  assert.equal(response.json.readiness, "ok");
+  assert.equal(typeof response.json.sessions, "number");
 });
 
 test("the root page is human readable", async () => {
@@ -439,6 +441,86 @@ test("error responses are specific", async () => {
   assert.equal(unknownRoute.json.error.code, "not_found");
 });
 
+test("request parsing accepts empty bodies and refuses non-object JSON", async () => {
+  const options = await fetch(`${baseUrl}/v1/sessions`, { method: "OPTIONS" });
+  assert.equal(options.status, 204);
+  assert.equal(options.headers.get("access-control-allow-origin"), "*");
+  assert.match(options.headers.get("access-control-allow-methods"), /POST/);
+
+  const empty = await fetch(`${baseUrl}/v1/sessions`, { method: "POST" });
+  assert.equal(empty.status, 201, await empty.text());
+
+  const arrayBody = await fetch(`${baseUrl}/v1/sessions`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "[]",
+  });
+  assert.equal(arrayBody.status, 400);
+  assert.equal((await arrayBody.json()).error.code, "invalid_body");
+});
+
+test("session actions require the right role and a real message", async () => {
+  const created = await createSession({});
+  const joined = await joinPlayer(created.code, "Ahmad");
+
+  const endedByPlayer = await api(`/v1/sessions/${created.code}/end`, {
+    method: "POST",
+    token: joined.playerToken,
+  });
+  assert.equal(endedByPlayer.status, 403);
+  assert.equal(endedByPlayer.json.error.code, "not_organiser");
+
+  const announcedByPlayer = await api(`/v1/sessions/${created.code}/announce`, {
+    method: "POST",
+    token: joined.playerToken,
+    body: { message: "Hello" },
+  });
+  assert.equal(announcedByPlayer.status, 403);
+  assert.equal(announcedByPlayer.json.error.code, "not_organiser");
+
+  const emptyAnnouncement = await api(`/v1/sessions/${created.code}/announce`, {
+    method: "POST",
+    token: created.organiserToken,
+    body: { message: "   " },
+  });
+  assert.equal(emptyAnnouncement.status, 400);
+  assert.equal(emptyAnnouncement.json.error.code, "empty_message");
+
+  const wrongMethod = await api(`/v1/sessions/${created.code}/join`);
+  assert.equal(wrongMethod.status, 405);
+  assert.equal(wrongMethod.json.error.code, "method_not_allowed");
+});
+
+test("sync rejects bad codes and tokens and flags a reset", async () => {
+  const created = await createSession({});
+  const joined = await joinPlayer(created.code, "Ahmad");
+
+  const badCode = await api("/v1/sync", {
+    method: "POST",
+    token: joined.playerToken,
+    body: { lastSeq: 0 },
+  });
+  assert.equal(badCode.status, 400);
+  assert.equal(badCode.json.error.code, "invalid_code");
+
+  const badToken = await api("/v1/sync", {
+    method: "POST",
+    token: "not-a-player",
+    body: { code: created.code, lastSeq: 0 },
+  });
+  assert.equal(badToken.status, 401);
+  assert.equal(badToken.json.error.code, "invalid_token");
+
+  const reset = await api("/v1/sync", {
+    method: "POST",
+    token: joined.playerToken,
+    body: { code: created.code, lastSeq: 999999, waitMs: 0 },
+  });
+  assert.equal(reset.status, 200, reset.text);
+  assert.equal(reset.json.reset, true);
+  assert.equal(reset.json.unchanged, true);
+});
+
 test("config values are clamped and echoed back", async () => {
   const created = await createSession({ durationSeconds: 5, revealIntervalSeconds: 1 });
   assert.equal(created.config.durationSeconds, 60);
@@ -488,6 +570,9 @@ test("ranging tokens are relayed over HTTP between two close players", async () 
   assert.equal(placedA.json.positionStatus.accepted, true, placedA.text);
   const placedB = await sync(b, { position: { ...north(215), accuracy: 5 } });
   assert.equal(placedB.json.positionStatus.accepted, true, placedB.text);
+
+  const measured = await sync(a, { range: { peerId: b.playerId, distanceMetres: 15 } });
+  assert.equal(measured.json.ranging.measurement.ok, true, measured.text);
 
   const offered = await sync(a, { ranging: { peerId: b.playerId, token: "token-from-a" } });
   assert.equal(offered.json.ranging.status.ok, true, offered.text);

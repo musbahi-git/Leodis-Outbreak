@@ -215,3 +215,25 @@ test("a player can turn alerts off again", async () => {
   assert.equal(off.status, 200, off.text);
   assert.equal(off.json.subscribed, false);
 });
+
+test("push subscriptions require a player token for that session", async () => {
+  const created = await api("/v1/sessions", { method: "POST", body: {} });
+  const code = created.json.code;
+  const { subscription } = browserSubscription();
+
+  const subscribe = await api("/v1/push/subscribe", {
+    method: "POST",
+    token: "not-a-player",
+    body: { code, subscription },
+  });
+  assert.equal(subscribe.status, 401, subscribe.text);
+  assert.equal(subscribe.json.error.code, "invalid_token");
+
+  const unsubscribe = await api("/v1/push/unsubscribe", {
+    method: "POST",
+    token: "not-a-player",
+    body: { code },
+  });
+  assert.equal(unsubscribe.status, 401, unsubscribe.text);
+  assert.equal(unsubscribe.json.error.code, "invalid_token");
+});

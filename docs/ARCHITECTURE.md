@@ -19,7 +19,7 @@ IGameBackend               interface: StartSession, EndSession, ResetToLobby, Ti
 LocalDemoBackend           on-device simulation, no network, no location
 RemoteBackend              HTTP client for server/, owns LocationProvider, polls /v1/sync
         │
-server/                    authoritative game server (Node.js, zero dependencies)
+server/                    authoritative game server (Node.js, optional Redis shared store)
 ```
 
 The UI depends only on `SessionView` and `IGameBackend`. `GameApp` switches which backend is
@@ -58,8 +58,9 @@ timers, roles, captures or boundaries.
 
 ## Server
 
-`server/` is plain Node.js with no runtime dependencies, so it runs anywhere Node 20 runs and
-needs no build step. `docs/SERVER.md` is the API reference and the deployment guide.
+`server/` is plain Node.js with one pinned runtime dependency (`ioredis`) and no build step, so it
+runs anywhere Node 20 runs. The default file store needs no external service; Redis is only used
+when `SESSION_STORE=redis`. `docs/SERVER.md` is the API reference and the deployment guide.
 
 - `src/session.js` — the game engine. Join, start, tag, tick, reveal, boundary eliminations,
   anti-teleport checks, per-viewer snapshots, JSON round-tripping.
@@ -74,13 +75,16 @@ needs no build step. `docs/SERVER.md` is the API reference and the deployment gu
   (`leeds.js`, `leeds-route.js`, `leeds-map.js`) and vendored MapLibre GL JS. Served from the same
   origin as the API by an explicit allow-list, so there is no CORS layer and no separate front-end
   deployment.
-- `test/` — 133 tests covering geometry, the session engine, the HTTP API, browser location
-  recovery, the browser client, ranging and the installable app manifest.
+- `test/` — 226 tests covering geometry, the session engine, the HTTP API, browser location
+  recovery, the browser client, ranging, the installable app manifest and the Redis shared store.
 - `tools/loadtest.js` — load-test players for local or deployed load checks.
 
-Sessions currently live in one process. There is no shared store, so the deployed service must
-run as a single instance. A Redis-compatible shared store and stateless HTTP tier are designed in
-[`MULTI-INSTANCE.md`](MULTI-INSTANCE.md), but that design is not implemented.
+The default file store keeps sessions in one process, so a file-backed deployment must run as a
+single instance. `SESSION_STORE=redis` is implemented in the server for a shared Redis/Valkey
+session store, shared admin auth, cross-instance long polls and tick leases. It passed a local
+two-process test against Redis 7.0.15; the live Render deployment is still single-instance and
+file-backed, and the full failure, hosted and load gates are outstanding. See
+[`MULTI-INSTANCE.md`](MULTI-INSTANCE.md).
 
 ## Two clients, one contract
 
@@ -203,5 +207,6 @@ set-up is reproducible on any machine or in the cloud.
 
 Push notifications from the Unity client (the server and browser client already implement Web
 Push), background location while the screen is locked, AR, and a Cesium or authored 3D map inside
-Unity. A multi-instance backend is designed in [`MULTI-INSTANCE.md`](MULTI-INSTANCE.md) but is not
-implemented. The browser client already has a real 3D map; see `docs/ROADMAP.md`.
+Unity. The server has an implemented Redis shared-store path, but the live deployment is still
+single-instance; see [`MULTI-INSTANCE.md`](MULTI-INSTANCE.md). The browser client already has a
+real 3D map; see `docs/ROADMAP.md`.

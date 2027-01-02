@@ -148,3 +148,6 @@ crashlytics-build.properties
 
 # Server runtime state
 server/data/
+
+# Installed server dependencies (npm ci recreates these)
+server/node_modules/

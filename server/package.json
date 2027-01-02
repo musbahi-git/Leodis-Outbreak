@@ -2,7 +2,7 @@
   "name": "leodis-outbreak-server",
   "version": "1.0.0",
   "private": true,
-  "description": "Authoritative game server for Leodis: Outbreak. Zero runtime dependencies.",
+  "description": "Authoritative game server for Leodis: Outbreak with an optional Redis shared session store.",
   "type": "module",
   "engines": {
     "node": ">=20.0.0"
@@ -12,5 +12,8 @@
     "dev": "node --watch src/index.js",
     "test": "node --test test/",
     "loadtest": "node tools/loadtest.js"
+  },
+  "dependencies": {
+    "ioredis": "^5.8.1"
   }
 }

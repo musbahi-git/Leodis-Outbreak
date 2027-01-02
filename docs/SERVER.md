@@ -1,7 +1,8 @@
 # Leodis: Outbreak — game server
 
-The authoritative server for online games. It is plain Node.js with **zero runtime
-dependencies**, so it runs anywhere Node 20 runs and needs no build step.
+The authoritative server for online games. It is plain Node.js with one pinned runtime dependency
+(`ioredis`) for the optional Redis shared store, so it runs anywhere Node 20 runs and needs no
+build step.
 
 The server owns the truth: roles, timers, reveals, captures and boundary eliminations are all
 decided here, never on the phone. The Unity client sends its GPS position and its intent
@@ -13,7 +14,8 @@ exists.
 
 ```bash
 cd server
-node --test test/        # 133 tests
+npm ci
+TEST_REDIS_URL=redis://127.0.0.1:6379 node --test test/   # 226 tests with real Redis
 node src/index.js        # listens on http://localhost:8080
 ```
 
@@ -126,17 +128,32 @@ All optional, read from the environment at start-up.
 | `PERSIST_INTERVAL_MS` | `5000` | How often a changed snapshot is flushed to disk. |
 | `SESSION_RETENTION_MINUTES` | `120` | How long an ended session stays in memory before it is swept. |
 | `ADMIN_CODE` | `LETSGO` | Passcode for the admin panel. Change this for any real event; the default is a development convenience, not a secret. |
-| `VAPID_PUBLIC_KEY` | generated | Public half of the Web Push key pair, base64url. Served to browsers by `GET /v1/push/key`. |
+| `SESSION_STORE` | `file` | `file` uses the single-process store. `redis` makes every instance use the shared Redis/Valkey store. |
+| `REDIS_URL` | empty | Required when `SESSION_STORE=redis`; keep it private. |
+| `REDIS_KEY_PREFIX` | `leodis:` | Namespace for every shared key and pub/sub channel. |
+| `INSTANCE_ID` | generated | Stable identity for one process, used in logs and heartbeats. Render and Fly IDs are used as fallbacks. |
+| `VAPID_PUBLIC_KEY` | generated | Public half of the Web Push key pair, base64url. Served to browsers by `GET /v1/push/key`. Required in shared mode. |
 | `VAPID_PRIVATE_KEY` | generated | Private half of the Web Push key pair, base64url. Never sent to a client and never logged. |
 | `VAPID_SUBJECT` | the project URL | Contact URI for the push service, either `mailto:` or an `https:` URL. |
 
 ### Multi-instance mode
 
-The current server is single-instance: sessions, long-poll waiters and admin tokens live in
-process memory, and `DATA_DIR` is local to the instance. Do not run more than one instance against
-the same public URL. A Redis-compatible shared-store design, including its proposed configuration,
-is in [`MULTI-INSTANCE.md`](MULTI-INSTANCE.md); it is not implemented, so the variables above are
-the complete current configuration.
+The default `SESSION_STORE=file` mode remains single-instance: sessions, long-poll waiters and
+admin tokens live in process memory, and `DATA_DIR` is local to the instance. Do not run more than
+one file-backed instance against the same public URL.
+
+`SESSION_STORE=redis` replaces those process-local pieces with the shared Redis/Valkey store,
+shared admin authentication and throttling, cross-instance long polls, tick leases and stable VAPID
+keys. The server refuses to start in shared mode without `REDIS_URL` and a valid stable VAPID key
+pair; it generates an instance identity when one is not supplied. Redis is authoritative: an
+outage returns 503 and never falls back to stale local state.
+
+The shared path is implemented and covered. It passed a local two-process test against Redis
+7.0.15, including session creation and joins across processes, cross-process long polling and an
+admin token issued by one process and used by the other. The live Render deployment is still
+single-instance and file-backed. Failure and recovery, hosted smoke and 250-player load gates
+remain before raising its instance count; see [`MULTI-INSTANCE.md`](MULTI-INSTANCE.md) and
+[`TWO-INSTANCE-TEST-PLAN.md`](TWO-INSTANCE-TEST-PLAN.md).
 
 ### Snapshot durability
 
@@ -173,10 +190,12 @@ Tokens are returned exactly once, at creation or join, and are sent as
 
 ### `GET /healthz`
 
-Liveness and a session count. Also available as `GET /health`.
+Process liveness and a session count. Also available as `GET /health`. It stays `200` when the
+shared store cannot be read so a Redis outage does not make the platform restart every instance:
+`sessions` becomes `null` and `readiness` becomes `"unavailable"`, while game routes return `503`.
 
 ```json
-{ "ok": true, "service": "leodis-outbreak-server", "version": "1.0.0", "uptimeSeconds": 42, "sessions": 1, "now": "2027-01-01T12:00:00.000Z" }
+{ "ok": true, "service": "leodis-outbreak-server", "version": "1.0.0", "uptimeSeconds": 42, "sessions": 1, "readiness": "ok", "now": "2027-01-01T12:00:00.000Z" }
 ```
 
 ### `GET /`
@@ -407,17 +426,21 @@ docker run -p 8080:8080 -e DATA_DIR=/data -v leodis-data:/data leodis-server
 - Free instances have no persistent disk. Sessions live in memory, so a restart or redeploy
   ends any game in progress. The checksummed snapshot can recover a process crash while the
   container filesystem survives, but it cannot survive the free plan discarding that filesystem.
-- One instance only. Sessions are in memory and there is no cross-instance coordination, so do
-  not scale this to multiple instances without adding a shared store.
+- One instance only on the free deployment. Its sessions are in memory and there is no
+  cross-instance coordination, so do not scale it without provisioning a shared store and passing
+  the outstanding multi-instance gates.
 
 ## Tests and continuous integration
 
 ```bash
 cd server
-node --test test/
+npm ci
+TEST_REDIS_URL=redis://127.0.0.1:6379 node --test test/
 ```
 
-133 tests, no dependencies to install first:
+226 tests pass against a real Redis 7.0.15 server, with 100% line coverage across the server and
+browser client. The shared-store files skip when `TEST_REDIS_URL` is unreachable, so a green run
+without Redis is not evidence that they passed.
 
 | File | Covers |
 | --- | --- |
@@ -430,10 +453,17 @@ node --test test/
 | `test/webpush.test.js` | VAPID signing, aes128gcm encryption, subscription validation and push-service failure handling |
 | `test/pushhttp.test.js` | The push HTTP routes and a full encrypted delivery decrypted exactly as a browser would |
 | `test/location.test.js` | First-fix ordering, permission refusal, watch timeout recovery, resume refresh, cleanup and the browser timer regression |
+| `test/redis.test.js` | The real-Redis contract: checksums, locking, compare-and-set retries, cross-instance long polls, leases, corruption and a two-instance HTTP flow |
+| `test/multi-process.test.js` | Two real `node src/index.js` processes sharing one Redis: heartbeats, create/join/start across processes, a cross-process long poll and a shared admin token |
+| `test/repository.test.js` | The async repository seam over the original in-memory store |
+| `test/config.test.js`, `test/tokens.test.js`, `test/pushkeys.test.js` | Environment parsing, token validation and fail-closed VAPID handling |
+| `test/http.test.js`, `test/leeds-map.test.js` | HTTP boundary failures and the browser MapLibre lifecycle |
 
-`.github/workflows/server-tests.yml` runs the suite on Node 20 and 22 for every push and pull
-request that touches `server/`, then boots the real server, waits for `/healthz` and fetches
-`/play` and `/play/app.js`, so a missing static file or a start-up crash fails the build.
+`.github/workflows/server-tests.yml` installs the pinned dependencies, starts a real Redis 7.0.15
+service, runs the suite on Node 20 and 22 for every push and pull request that touches `server/`,
+then boots the real server, waits for `/healthz` and fetches `/play` and `/play/app.js`, so a
+missing static file or a start-up crash fails the build. The updated workflow has not been run on
+GitHub yet.
 
 ## Load behaviour
 

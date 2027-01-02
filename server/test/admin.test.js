@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
-import { AdminAuth } from "../src/admin.js";
+import { AdminAuth, hashesMatch } from "../src/admin.js";
 import { createHandler } from "../src/http.js";
 import { SessionStore } from "../src/store.js";
 
@@ -193,6 +193,47 @@ test("admin tokens expire", () => {
   assert.equal(result.ok, true);
   assert.equal(auth.authenticate(result.token, clock + 4999), true);
   assert.equal(auth.authenticate(result.token, clock + 5000), false);
+});
+
+test("admin helpers reject malformed codes and hash lengths", () => {
+  assert.equal(hashesMatch("", ""), false);
+  assert.equal(hashesMatch("aa", "bbbb"), false);
+  assert.throws(() => new AdminAuth({ code: "" }), /non-empty code/);
+  assert.throws(() => new AdminAuth({ code: 42 }), /non-empty code/);
+
+  const auth = new AdminAuth({ code: "LETSGO", ttlMs: 1000, failureWindowMs: 1000 });
+  assert.equal(auth.authenticate(null), false);
+  assert.equal(auth.authenticate(""), false);
+  assert.equal(auth.authenticate("x".repeat(257)), false);
+  assert.equal(auth.authenticate("never-issued"), false);
+});
+
+test("expired admin failures and tokens are pruned", () => {
+  let clock = 0;
+  const auth = new AdminAuth({
+    code: "LETSGO",
+    now: () => clock,
+    ttlMs: 1000,
+    failureWindowMs: 1000,
+    maxFailures: 2,
+  });
+  const login = auth.login("LETSGO", { now: clock, clientKey: "owner" });
+  assert.equal(login.ok, true);
+  auth.recordFailure("guesser", 0);
+  auth.recordFailure("guesser", 0);
+  assert.equal(auth.isRateLimited("guesser", 999), true);
+  assert.equal(auth.isRateLimited("guesser", 1000), false);
+  assert.equal(auth.failures.has("guesser"), false);
+
+  auth.recordFailure("slow", 0);
+  auth.recordFailure("slow", 2000);
+  assert.equal(auth.failures.get("slow").count, 1);
+  assert.equal(auth.tokens.size, 1);
+  auth.prune(2001);
+  assert.equal(auth.tokens.size, 0);
+  assert.equal(auth.failures.size, 1);
+  auth.prune(3001);
+  assert.equal(auth.failures.size, 0);
 });
 
 test("repeated wrong admin codes are throttled", async () => {

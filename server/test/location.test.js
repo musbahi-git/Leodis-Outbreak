@@ -241,7 +241,154 @@ test("location copy is useful for the failure cases a phone actually hits", () =
   assert.match(locationErrorMessage(2), /Precise Location/);
   assert.match(locationErrorMessage(3), /outdoors/);
   assert.match(locationErrorMessage(0, { secureContext: false }), /https/);
+  assert.match(locationErrorMessage(99), /not available/);
 
   assert.equal(describeLocationFix({ lat: 53.80657, lon: -1.55579, accuracy: 7.4 }), "53.80657, -1.55579 · ±7 m");
+  assert.equal(describeLocationFix({ lat: 53.80657, lon: -1.55579 }), "53.80657, -1.55579");
   assert.equal(describeLocationFix(null), "");
+});
+
+test("a snapshot exposes the latest fix and start reuses it", async () => {
+  const { tracker, geolocation } = createTracker();
+  const pending = tracker.start();
+  geolocation.getCalls[0].success(position());
+  await pending;
+
+  assert.deepEqual(tracker.snapshot(), {
+    status: LOCATION_STATUS.Watching,
+    message: "",
+    fix: { lat: 53.80657, lon: -1.55579, accuracy: 7 },
+    lastFixAt: 1_000_000,
+  });
+
+  const repeated = await tracker.start();
+  assert.equal(repeated.ok, true);
+  assert.deepEqual(repeated.fix, { lat: 53.80657, lon: -1.55579, accuracy: 7 });
+  assert.equal(geolocation.getCalls.length, 1, "a live fix avoids asking again");
+
+  tracker.stop();
+  assert.deepEqual(tracker.snapshot(), {
+    status: LOCATION_STATUS.Stopped,
+    message: "",
+    fix: null,
+    lastFixAt: null,
+  });
+});
+
+test("a browser without geolocation fails cleanly", async () => {
+  const { tracker } = createTracker({ geolocation: null });
+  const result = await tracker.start();
+  assert.equal(result.ok, false);
+  assert.equal(result.code, LOCATION_STATUS.Unsupported);
+  assert.match(result.message, /browser/);
+});
+
+test("a synchronous location failure is reported instead of throwing", async () => {
+  const { tracker, geolocation } = createTracker();
+  tracker.geolocation.getCurrentPosition = () => {
+    throw new Error("blocked");
+  };
+
+  const result = await tracker.start();
+  assert.equal(result.ok, false);
+  assert.equal(result.code, LOCATION_STATUS.Unavailable);
+  assert.match(result.message, /could not start location/);
+  assert.equal(geolocation.watchCalls.length, 0);
+});
+
+test("an invalid fix keeps searching until a real one arrives", async () => {
+  const { tracker, geolocation } = createTracker();
+  const pending = tracker.start();
+
+  geolocation.getCalls[0].success({ coords: { latitude: 200, longitude: 0 } });
+  assert.equal(tracker.status, LOCATION_STATUS.Searching);
+  assert.match(tracker.message, /invalid/);
+  assert.equal(geolocation.watchCalls.length, 1);
+
+  geolocation.watchCalls[0].success(position());
+  const result = await pending;
+  assert.equal(result.ok, true);
+});
+
+test("refresh requests handle success, errors and synchronous failures", async () => {
+  const { tracker, geolocation } = createTracker();
+  const pending = tracker.start();
+  geolocation.getCalls[0].success(position());
+  await pending;
+
+  tracker._requestRefresh();
+  geolocation.getCalls.at(-1).success(position(53.8067, -1.5559, 4));
+  assert.equal(tracker.refreshInFlight, false);
+  assert.deepEqual(tracker.current(), { lat: 53.8067, lon: -1.5559, accuracy: 4 });
+
+  tracker._requestRefresh();
+  geolocation.getCalls.at(-1).error({ code: 3 });
+  assert.equal(tracker.refreshInFlight, false);
+  assert.equal(tracker.status, LOCATION_STATUS.Searching);
+  assert.match(tracker.message, /still waking up/);
+
+  const original = tracker.geolocation.getCurrentPosition;
+  tracker.geolocation.getCurrentPosition = () => {
+    throw new Error("busy");
+  };
+  tracker._requestRefresh();
+  assert.equal(tracker.refreshInFlight, false);
+
+  tracker.geolocation.getCurrentPosition = original;
+  tracker._requestRefresh();
+  geolocation.getCalls.at(-1).error({ code: 1 });
+  assert.equal(tracker.status, LOCATION_STATUS.Denied);
+  assert.equal(tracker.active, false);
+});
+
+test("watch errors clear the watch and a restart timer rebuilds it", async () => {
+  const { tracker, clock, geolocation } = createTracker();
+  const pending = tracker.start();
+  geolocation.getCalls[0].success(position());
+  await pending;
+
+  geolocation.watchCalls[0].error({ code: 2 });
+  assert.equal(tracker.status, LOCATION_STATUS.Searching);
+  assert.deepEqual(geolocation.cleared, [1]);
+  clock.tick(3_000);
+
+  assert.equal(geolocation.watchCalls.length, 2, "the restart timer installs a fresh watch");
+  geolocation.watchCalls[1].error({ code: 1 });
+  assert.equal(tracker.status, LOCATION_STATUS.Denied);
+  assert.equal(tracker.active, false);
+});
+
+test("a watch error while the first fix is pending asks for a refresh", async () => {
+  const { tracker, geolocation } = createTracker();
+  const pending = tracker.start();
+
+  geolocation.getCalls[0].error({ code: 2 });
+  assert.equal(geolocation.watchCalls.length, 1);
+  geolocation.watchCalls[0].error({ code: 2 });
+  assert.equal(geolocation.getCalls.length, 2, "the pending start requests another fix");
+
+  geolocation.getCalls[1].success(position());
+  const result = await pending;
+  assert.equal(result.ok, true);
+});
+
+test("watch construction and cleanup failures do not break the tracker", async () => {
+  const { tracker, geolocation } = createTracker();
+  geolocation.watchPosition = () => {
+    throw new Error("watch unavailable");
+  };
+
+  const pending = tracker.start();
+  geolocation.getCalls[0].success(position());
+  const result = await pending;
+  assert.equal(result.ok, true);
+  assert.equal(tracker.watchId, null);
+
+  geolocation.clearWatch = () => {
+    throw new Error("already gone");
+  };
+  tracker.watchId = 99;
+  tracker.stop();
+  assert.equal(tracker.watchId, null);
+  assert.equal(tracker.status, LOCATION_STATUS.Stopped);
 });
